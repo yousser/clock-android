@@ -56,10 +56,10 @@ jobs:
           fi
           gradle --no-daemon assembleRelease
           mkdir -p stage
-          cp app/build/outputs/apk/release/app-release.apk stage/clock-android-0.1.0.apk
+          cp app/build/outputs/apk/release/app-release.apk stage/clock-android-0.1.1.apk
           cp app/build/outputs/apk/debug/app-debug.apk stage/app-debug.apk
           cp app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk stage/app-debug-androidTest.apk
-          "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --verbose --print-certs stage/clock-android-0.1.0.apk | tee "$RUNNER_TEMP/certs.txt"
+          "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --verbose --print-certs stage/clock-android-0.1.1.apk | tee "$RUNNER_TEMP/certs.txt"
           grep -q "Verified using v2 scheme (APK Signature Scheme v2): true" "$RUNNER_TEMP/certs.txt"
 
       - name: Upload APKs
@@ -172,12 +172,12 @@ jobs:
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          name: v0.1.0
+          name: v0.1.1
           tag_name: ${{ github.ref_name }}
           files: |
-            release/clock-android-0.1.0.apk
+            release/clock-android-0.1.1.apk
             release/screenshots/shots/*.png
             release/screenshots/compare/*.png
           body: |
             Android alarm, world clock, stopwatch and timer app (الساعة).
-            APK: clock-android-0.1.0.apk (signed). Screenshots and side-by-side comparisons with the design are attached.
+            APK: clock-android-0.1.1.apk (signed). Screenshots and side-by-side comparisons with the design are attached.

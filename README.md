@@ -10,11 +10,11 @@ An Android app in Kotlin: alarms, world clock, stopwatch and timer. The interfac
 - **الساعة العالمية / World clock**: analog face and digital time for each city, city search, time offset, saved between launches. Defaults: Riyadh and Casablanca.
 - **ساعة الإيقاف / Stopwatch**: centiseconds, start, pause, laps, reset. Keeps running when the app is in the background.
 - **المؤقت / Timer**: hours, minutes and seconds wheels, six recent durations, start, pause, cancel. Rings even when the app is closed.
-- **القائمة / Menu**: silence duration and snooze duration, and a help screen for battery optimisation, exact alarms, notifications and full-screen alerts.
+- **القائمة / Menu**: silence duration, snooze duration, a switch for the wheel tick sound, and a help screen for battery optimisation, exact alarms, notifications and full-screen alerts.
 
 ## التثبيت / Install
 
-1. Download `clock-android-0.1.0.apk` from the latest release.
+1. Download `clock-android-0.1.1.apk` from the latest release.
 2. Allow installs from this source (Settings, then Install unknown apps, then your browser or file manager).
 3. Open the file and tap Install.
 4. Open the app, then go to the menu (three dots) and open the help screen. Follow its advice on battery optimisation, exact alarms and notifications.
@@ -32,6 +32,10 @@ Release builds are signed when these environment variables are set: `ANDROID_KEY
 ## CI
 
 The GitHub Actions workflow (`.github/workflows/ci.yml`) runs unit tests, lint and builds. It then runs an Android 14 (API 34) emulator in Arabic: it takes screenshots of each tab, compares them with the design (`docs/reference/`), and runs a smoke test (an alarm one minute ahead and a 5 second timer). Any crash of the app fails the job. Tags `v*` publish a GitHub Release with the APK and the screenshots.
+
+## الأيقونات / Icons
+
+The tab and button icons (`app/src/main/res/drawable/ic_glyph_*.xml`) and the status bar icon were drawn by hand for this project. They are not taken from an open-source icon set, so no third-party licence applies. The launcher icon is based on the app's own design image, with its white background removed.
 
 ## الترخيص / License
 
