@@ -25,6 +25,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
@@ -190,7 +191,7 @@ fun TimerTab(onMenu: () -> Unit) {
                                     Text(
                                         text = Fmt.hms(ms / 1000),
                                         fontSize = 17.sp,
-                                        color = if (selected) CardBg else Ink
+                                        color = if (selected) Color.White else Ink
                                     )
                                 }
                             }
