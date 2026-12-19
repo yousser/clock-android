@@ -9,6 +9,7 @@ import android.os.Bundle
 import android.os.PowerManager
 import android.provider.Settings
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -38,7 +39,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -71,14 +75,24 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import com.yousser.clock.data.Store
 import com.yousser.clock.alarm.AlarmMath
+import com.yousser.clock.alarm.Scheduler
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        Theme.dark = (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+            android.content.res.Configuration.UI_MODE_NIGHT_YES
         setContent {
+            val dark = isSystemInDarkTheme()
+            SideEffect { Theme.dark = dark }
+            val scheme = if (dark) {
+                darkColorScheme(primary = Blue, background = Page, surface = CardBg, onSurface = Ink, onBackground = Ink)
+            } else {
+                lightColorScheme(primary = Blue, background = Page, surface = CardBg, onSurface = Ink, onBackground = Ink)
+            }
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                MaterialTheme(colorScheme = lightColorScheme(primary = Blue, background = Page, surface = CardBg)) {
+                MaterialTheme(colorScheme = scheme) {
                     App()
                 }
             }
@@ -92,9 +106,14 @@ private val TABS = listOf("المنبه" to "alarm", "الساعة العالم�
 fun App() {
     val ctx = LocalContext.current
     var tab by rememberSaveable { mutableIntStateOf(0) }
-    var showHelp by rememberSaveable { mutableStateOf(false) }
-    var dialog by rememberSaveable { mutableStateOf("") }
-    var wheelSound by rememberSaveable { mutableStateOf(Store.wheelSoundOn(ctx)) }
+    // Full-screen pages opened from the three-dot button: "", "settings", "extra", "help".
+    var page by rememberSaveable { mutableStateOf("") }
+    // Alarm multi-select lives here so the bottom bar can show the delete button.
+    var selectedAlarms by remember { mutableStateOf(emptySet<Int>()) }
+    var alarmVersion by rememberSaveable { mutableIntStateOf(0) }
+    var confirmDelete by remember { mutableStateOf(false) }
+    LaunchedEffect(tab) { selectedAlarms = emptySet() }
+    BackHandler(enabled = selectedAlarms.isNotEmpty()) { selectedAlarms = emptySet() }
 
     val notifPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
     LaunchedEffect(Unit) {
@@ -103,16 +122,19 @@ fun App() {
         }
     }
 
-    if (showHelp) {
-        HelpScreen(onBack = { showHelp = false })
-        return
+    when (page) {
+        "settings" -> { SettingsScreen(onBack = { page = "" }, onHelp = { page = "help" }, onExtra = { page = "extra" }); return }
+        "extra" -> { ExtraSettingsScreen(onBack = { page = "settings" }); return }
+        "help" -> { HelpScreen(onBack = { page = "settings" }); return }
     }
 
     Scaffold(
         containerColor = Page,
         bottomBar = {
-            Column {
-                Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0xFFE5E5E5)))
+            if (tab == 0 && selectedAlarms.isNotEmpty()) {
+                DeleteBar(onDelete = { confirmDelete = true })
+            } else Column {
+                Box(Modifier.fillMaxWidth().height(1.dp).background(Divider))
                 Row(
                     Modifier.fillMaxWidth().background(Page).navigationBarsPadding().padding(vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically
@@ -139,9 +161,14 @@ fun App() {
         }
     ) { pad ->
         Box(Modifier.padding(pad).fillMaxSize()) {
-            val openMenu: () -> Unit = { dialog = "menu" }
+            val openMenu: () -> Unit = { page = "settings" }
             when (tab) {
-                0 -> AlarmTab(onMenu = openMenu)
+                0 -> AlarmTab(
+                    onMenu = openMenu,
+                    selected = selectedAlarms,
+                    onSelectedChange = { selectedAlarms = it },
+                    version = alarmVersion
+                )
                 1 -> WorldTab(onMenu = openMenu)
                 2 -> StopwatchTab(onMenu = openMenu)
                 else -> TimerTab(onMenu = openMenu)
@@ -149,28 +176,22 @@ fun App() {
         }
     }
 
-    when (dialog) {
-        "menu" -> MenuSheet(
-            onDismiss = { dialog = "" },
-            onSilence = { dialog = "silence" },
-            onSnooze = { dialog = "snooze" },
-            onHelp = { dialog = ""; showHelp = true },
-            wheelSound = wheelSound,
-            onWheelSound = { on -> wheelSound = on; Store.setWheelSoundOn(ctx, on) }
-        )
-        "silence" -> ChoiceDialog(
-            title = "مدة الصمت التلقائي",
-            options = listOf(1, 2, 5, 10, 15, 30),
-            current = Store.silenceMinutes(ctx),
-            onPick = { Store.setSilenceMinutes(ctx, it); dialog = "" },
-            onDismiss = { dialog = "" }
-        )
-        "snooze" -> ChoiceDialog(
-            title = "مدة الغفوة",
-            options = listOf(1, 3, 5, 10, 15),
-            current = Store.snoozeMinutes(ctx),
-            onPick = { Store.setSnoozeMinutes(ctx, it); dialog = "" },
-            onDismiss = { dialog = "" }
+    if (confirmDelete) {
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            title = { Text("حذف ${selectedAlarms.size} منبه؟") },
+            confirmButton = {
+                TextButton(onClick = {
+                    selectedAlarms.forEach { id ->
+                        Scheduler.cancel(ctx, id)
+                        Store.deleteAlarm(ctx, id)
+                    }
+                    selectedAlarms = emptySet()
+                    alarmVersion++
+                    confirmDelete = false
+                }) { Text("حذف", color = Color(0xFFD9534F)) }
+            },
+            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("إلغاء") } }
         )
     }
 }
@@ -213,75 +234,6 @@ fun IconAction(glyph: String, onClick: () -> Unit, description: String = glyph) 
     ) {
         Glyph(glyph, Ink, Modifier.size(22.dp))
     }
-}
-
-@Composable
-private fun MenuSheet(
-    onDismiss: () -> Unit,
-    onSilence: () -> Unit,
-    onSnooze: () -> Unit,
-    onHelp: () -> Unit,
-    wheelSound: Boolean,
-    onWheelSound: (Boolean) -> Unit
-) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        confirmButton = {},
-        title = { Text("الإعدادات", modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Start) },
-        text = {
-            Column {
-                MenuRow("مدة الصمت التلقائي", onSilence)
-                MenuRow("مدة الغفوة", onSnooze)
-                MenuRow("البطارية والتنبيهات", onHelp)
-                Row(
-                    Modifier.fillMaxWidth().padding(vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "صوت العجلات",
-                        fontSize = 17.sp,
-                        modifier = Modifier.weight(1f).clickable { onWheelSound(!wheelSound) },
-                        textAlign = TextAlign.Start
-                    )
-                    ClockSwitch(checked = wheelSound, onChange = onWheelSound)
-                }
-            }
-        }
-    )
-}
-
-@Composable
-private fun MenuRow(text: String, onClick: () -> Unit) {
-    Text(
-        text = text,
-        fontSize = 17.sp,
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 14.dp),
-        textAlign = TextAlign.Start
-    )
-}
-
-@Composable
-private fun ChoiceDialog(title: String, options: List<Int>, current: Int, onPick: (Int) -> Unit, onDismiss: () -> Unit) {
-    var selected by remember { mutableIntStateOf(current) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        confirmButton = { TextButton(onClick = { onPick(selected) }) { Text("حفظ") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("إلغاء") } },
-        title = { Text(title) },
-        text = {
-            Column {
-                options.forEach { m ->
-                    Row(
-                        Modifier.fillMaxWidth().clickable { selected = m }.padding(vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text("$m ${AlarmMath.minutesWord(m.toLong())}", modifier = Modifier.weight(1f), fontSize = 17.sp)
-                        if (m == selected) Glyph("check", Blue, Modifier.size(20.dp))
-                    }
-                }
-            }
-        }
-    )
 }
 
 @Composable

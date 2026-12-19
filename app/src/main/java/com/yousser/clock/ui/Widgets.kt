@@ -19,6 +19,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -41,13 +43,19 @@ import androidx.compose.ui.unit.sp
 import kotlin.math.cos
 import kotlin.math.sin
 
+/** Follows the system light/dark setting. Set from MainActivity; reads are observed by Compose. */
+object Theme {
+    var dark by mutableStateOf(false)
+}
+
 val Blue = Color(0xFF2F7DF6)
-val Page = Color(0xFFF7F7F7)
-val Ink = Color(0xFF000000)
-val Muted = Color(0xFF8E8E93)
-val Faint = Color(0xFFC4C4C4)
-val CardBg = Color(0xFFFFFFFF)
-val TrackOff = Color(0xFFE2E2E2)
+val Page: Color get() = if (Theme.dark) Color(0xFF000000) else Color(0xFFF7F7F7)
+val Ink: Color get() = if (Theme.dark) Color(0xFFFFFFFF) else Color(0xFF000000)
+val Muted: Color get() = Color(0xFF8E8E93)
+val Faint: Color get() = if (Theme.dark) Color(0xFF5A5A5E) else Color(0xFFC4C4C4)
+val CardBg: Color get() = if (Theme.dark) Color(0xFF1C1C1E) else Color(0xFFFFFFFF)
+val TrackOff: Color get() = if (Theme.dark) Color(0xFF3A3A3C) else Color(0xFFE2E2E2)
+val Divider: Color get() = if (Theme.dark) Color(0xFF2C2C2E) else Color(0xFFE5E5E5)
 
 /** Blue-or-grey pill switch. Checked: blue track, thumb on the left. */
 @Composable
@@ -74,14 +82,14 @@ fun AnalogClock(hour: Int, minute: Int, second: Int, modifier: Modifier = Modifi
         val r = size.minDimension / 2
         val c = center
         drawCircle(color = Color(0x1A000000), radius = r, center = Offset(c.x, c.y + 4.dp.toPx()))
-        drawCircle(color = Color.White, radius = r, center = c)
+        drawCircle(color = CardBg, radius = r, center = c)
         for (i in 0 until 60) {
             val a = Math.toRadians(i * 6.0 - 90)
             val outer = r * 0.94f
             val inner = if (i % 5 == 0) r * 0.82f else r * 0.89f
             val w = if (i % 5 == 0) 2.5.dp.toPx() else 1.dp.toPx()
             drawLine(
-                color = Color(0xFF222222),
+                color = Ink,
                 start = Offset(c.x + (cos(a) * inner).toFloat(), c.y + (sin(a) * inner).toFloat()),
                 end = Offset(c.x + (cos(a) * outer).toFloat(), c.y + (sin(a) * outer).toFloat()),
                 strokeWidth = w
@@ -111,11 +119,11 @@ fun AnalogClock(hour: Int, minute: Int, second: Int, modifier: Modifier = Modifi
         val hourAngle = ((hour % 12) + minute / 60.0) * 30 - 90
         val minuteAngle = (minute + second / 60.0) * 6 - 90
         val secondAngle = second * 6.0 - 90
-        hand(hourAngle, r * 0.5f, 6.dp.toPx(), Color.Black)
-        hand(minuteAngle, r * 0.74f, 4.dp.toPx(), Color.Black)
+        hand(hourAngle, r * 0.5f, 6.dp.toPx(), Ink)
+        hand(minuteAngle, r * 0.74f, 4.dp.toPx(), Ink)
         hand(secondAngle, r * 0.8f, 2.dp.toPx(), Blue, tail = r * 0.22f)
         drawCircle(color = Blue, radius = 6.dp.toPx(), center = c)
-        drawCircle(color = Color.White, radius = 3.dp.toPx(), center = c)
+        drawCircle(color = CardBg, radius = 3.dp.toPx(), center = c)
     }
 }
 

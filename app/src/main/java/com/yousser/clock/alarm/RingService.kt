@@ -40,6 +40,11 @@ class RingService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
+        if (action == ACTION_MUTE) {
+            handler.removeCallbacks(riseRunnable)
+            player?.setVolume(0f, 0f)
+            return START_NOT_STICKY
+        }
         val kind = intent?.getStringExtra(EXTRA_KIND) ?: KIND_ALARM
         val id = intent?.getIntExtra(EXTRA_ID, -1) ?: -1
         val snooze = intent?.getBooleanExtra(Scheduler.EXTRA_SNOOZE, false) ?: false
@@ -60,10 +65,27 @@ class RingService : Service() {
     }
 
     private fun ringUri(kind: String, id: Int): Uri {
-        if (kind == KIND_ALARM && id >= 0) {
-            Store.alarm(this, id)?.ringtone?.let { return Uri.parse(it) }
+        if (kind == KIND_ALARM) {
+            if (id >= 0) Store.alarm(this, id)?.ringtone?.let { return Uri.parse(it) }
+            Store.alarmRingtone(this)?.let { return Uri.parse(it) }
+        } else {
+            Store.timerRingtone(this)?.let { return Uri.parse(it) }
         }
         return RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+    }
+
+    private var riseStep = 0
+    private val riseRunnable = object : Runnable {
+        override fun run() {
+            val p = player ?: return
+            val target = Store.ringVolumePercent(this@RingService) / 100f
+            val v = AlarmMath.risingVolume(riseStep, RISE_STEPS, target)
+            p.setVolume(v, v)
+            if (riseStep < RISE_STEPS) {
+                riseStep++
+                handler.postDelayed(this, RISE_STEP_MS)
+            }
+        }
     }
 
     private fun startSound(kind: String, id: Int) {
@@ -81,12 +103,21 @@ class RingService : Service() {
             mp.prepare()
             mp.start()
             player = mp
+            handler.removeCallbacks(riseRunnable)
+            riseStep = 0
+            if (Store.risingVolumeOn(this)) {
+                riseRunnable.run()
+            } else {
+                val v = Store.ringVolumePercent(this) / 100f
+                mp.setVolume(v, v)
+            }
         } catch (e: Exception) {
             stopSound()
         }
     }
 
     private fun startVibration(kind: String, id: Int) {
+        if (!Store.vibrateOn(this)) return
         val vibrate = if (kind == KIND_ALARM && id >= 0) Store.alarm(this, id)?.vibrate ?: true else true
         if (!vibrate) return
         val v: Vibrator = if (Build.VERSION.SDK_INT >= 31) {
@@ -105,6 +136,7 @@ class RingService : Service() {
     }
 
     private fun stopSound() {
+        handler.removeCallbacks(riseRunnable)
         try {
             player?.stop()
         } catch (_: Exception) {
@@ -154,6 +186,9 @@ class RingService : Service() {
     companion object {
         const val CHANNEL_ID = "ring"
         const val ACTION_STOP = "com.yousser.clock.action.STOP_RING"
+        const val ACTION_MUTE = "com.yousser.clock.action.MUTE_RING"
+        private const val RISE_STEPS = 10
+        private const val RISE_STEP_MS = 3_000L
         const val EXTRA_KIND = "kind"
         const val EXTRA_ID = "ring_id"
         const val KIND_ALARM = "alarm"
