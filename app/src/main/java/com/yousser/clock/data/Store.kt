@@ -216,4 +216,11 @@ object Store {
     fun setSnoozeMinutes(ctx: Context, minutes: Int) {
         prefs(ctx).edit().putInt("snooze_minutes", minutes).apply()
     }
+
+    /** Sound and haptic tick while the member turns a wheel. On by default. */
+    fun wheelSoundOn(ctx: Context): Boolean = prefs(ctx).getBoolean("wheel_sound", true)
+
+    fun setWheelSoundOn(ctx: Context, on: Boolean) {
+        prefs(ctx).edit().putBoolean("wheel_sound", on).apply()
+    }
 }

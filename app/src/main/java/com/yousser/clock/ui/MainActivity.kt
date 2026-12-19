@@ -94,6 +94,7 @@ fun App() {
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var showHelp by rememberSaveable { mutableStateOf(false) }
     var dialog by rememberSaveable { mutableStateOf("") }
+    var wheelSound by rememberSaveable { mutableStateOf(Store.wheelSoundOn(ctx)) }
 
     val notifPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
     LaunchedEffect(Unit) {
@@ -153,7 +154,9 @@ fun App() {
             onDismiss = { dialog = "" },
             onSilence = { dialog = "silence" },
             onSnooze = { dialog = "snooze" },
-            onHelp = { dialog = ""; showHelp = true }
+            onHelp = { dialog = ""; showHelp = true },
+            wheelSound = wheelSound,
+            onWheelSound = { on -> wheelSound = on; Store.setWheelSoundOn(ctx, on) }
         )
         "silence" -> ChoiceDialog(
             title = "مدة الصمت التلقائي",
@@ -213,7 +216,14 @@ fun IconAction(glyph: String, onClick: () -> Unit, description: String = glyph) 
 }
 
 @Composable
-private fun MenuSheet(onDismiss: () -> Unit, onSilence: () -> Unit, onSnooze: () -> Unit, onHelp: () -> Unit) {
+private fun MenuSheet(
+    onDismiss: () -> Unit,
+    onSilence: () -> Unit,
+    onSnooze: () -> Unit,
+    onHelp: () -> Unit,
+    wheelSound: Boolean,
+    onWheelSound: (Boolean) -> Unit
+) {
     AlertDialog(
         onDismissRequest = onDismiss,
         confirmButton = {},
@@ -223,6 +233,18 @@ private fun MenuSheet(onDismiss: () -> Unit, onSilence: () -> Unit, onSnooze: ()
                 MenuRow("مدة الصمت التلقائي", onSilence)
                 MenuRow("مدة الغفوة", onSnooze)
                 MenuRow("البطارية والتنبيهات", onHelp)
+                Row(
+                    Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "صوت العجلات",
+                        fontSize = 17.sp,
+                        modifier = Modifier.weight(1f).clickable { onWheelSound(!wheelSound) },
+                        textAlign = TextAlign.Start
+                    )
+                    ClockSwitch(checked = wheelSound, onChange = onWheelSound)
+                }
             }
         }
     )

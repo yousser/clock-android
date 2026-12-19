@@ -27,7 +27,9 @@ import androidx.compose.ui.res.painterResource
 import com.yousser.clock.R
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -133,6 +135,13 @@ fun WheelPicker(
             val off = listState.firstVisibleItemScrollOffset
             (f + if (off > itemPx / 2) 1 else 0).coerceIn(0, items.size - 1)
         }
+    }
+    val context = LocalContext.current
+    val view = LocalView.current
+    val ticker = remember(view, context) { WheelTicker(view, context) }
+    // Tick each time the centre row changes while the member is moving the wheel.
+    LaunchedEffect(current) {
+        if (listState.isScrollInProgress) ticker.tick()
     }
     LaunchedEffect(listState.isScrollInProgress) {
         if (!listState.isScrollInProgress) {
