@@ -9,7 +9,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.gestures.snapping.SnapPosition
+import androidx.compose.foundation.gestures.snapping.SnapLayoutInfoProvider
+import androidx.compose.foundation.gestures.snapping.SnapPositionInLayout
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -163,7 +164,9 @@ fun WheelPicker(
         if (current != selected && !listState.isScrollInProgress) listState.scrollToItem(selected)
     }
     // Momentum fling that decelerates after the finger lifts, then eases onto the centre row.
-    val fling = rememberSnapFlingBehavior(lazyListState = listState, snapPosition = SnapPosition.Center)
+    val fling = rememberSnapFlingBehavior(
+        SnapLayoutInfoProvider(listState, SnapPositionInLayout.CenterToCenter)
+    )
     LazyColumn(
         state = listState,
         modifier = modifier.height(itemHeight * 5),
