@@ -22,7 +22,7 @@ adb logcat -c
 
 adb shell am start -n "$PKG/.ui.MainActivity"
 sleep 4
-python3 -I "$ROOT/.github/scripts/shots.py" "$OUT/shots" || echo "screenshot step failed"
+python3 "$ROOT/.github/scripts/shots.py" "$OUT/shots" || echo "screenshot step failed"
 
 # Smoke test: alarm one minute ahead, and a 5 second timer.
 adb shell am instrument -w -e class com.yousser.clock.SmokeTest "$PKG.test/androidx.test.runner.AndroidJUnitRunner" \
@@ -36,5 +36,5 @@ if grep -q "FATAL EXCEPTION" "$OUT/logcat.txt" && grep -B2 -A12 "FATAL EXCEPTION
   exit 1
 fi
 
-python3 -I "$ROOT/.github/scripts/compare.py" "$OUT/shots" "$ROOT/docs/reference" "$OUT/compare" || echo "comparison failed"
+python3 "$ROOT/.github/scripts/compare.py" "$OUT/shots" "$ROOT/docs/reference" "$OUT/compare" || echo "comparison failed"
 ls -la "$OUT/shots" "$OUT/compare"
