@@ -24,9 +24,24 @@ def adb(*args):
 
 
 def dump_nodes():
-    adb("shell", "uiautomator", "dump", "/sdcard/window.xml")
-    xml = adb("exec-out", "cat", "/sdcard/window.xml")
-    return ET.fromstring(xml)
+    """Dump the UI tree, retrying while the window is busy; returns the parsed root."""
+    last = b""
+    for _ in range(8):
+        subprocess.run(["adb", "shell", "uiautomator", "dump", "/sdcard/window.xml"],
+                       capture_output=True)
+        time.sleep(1)
+        last = subprocess.run(["adb", "shell", "cat", "/sdcard/window.xml"],
+                              capture_output=True).stdout
+        start = last.find(b"<?xml")
+        if start < 0:
+            start = last.find(b"<hierarchy")
+        if start >= 0:
+            try:
+                return ET.fromstring(last[start:].strip())
+            except ET.ParseError:
+                pass
+        time.sleep(1)
+    raise SystemExit("UI dump failed; first bytes: " + repr(last[:200]))
 
 
 def center(bounds):
