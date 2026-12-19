@@ -59,7 +59,7 @@ jobs:
           cp app/build/outputs/apk/release/app-release.apk stage/clock-android-0.1.0.apk
           cp app/build/outputs/apk/debug/app-debug.apk stage/app-debug.apk
           cp app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk stage/app-debug-androidTest.apk
-          "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --print-certs stage/clock-android-0.1.0.apk | tee "$RUNNER_TEMP/certs.txt"
+          "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --verbose --print-certs stage/clock-android-0.1.0.apk | tee "$RUNNER_TEMP/certs.txt"
           grep -q "Verified using v2 scheme (APK Signature Scheme v2): true" "$RUNNER_TEMP/certs.txt"
 
       - name: Upload APKs
