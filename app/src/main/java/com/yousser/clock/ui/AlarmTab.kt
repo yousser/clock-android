@@ -216,7 +216,7 @@ private fun AlarmSheet(editing: Alarm?, onDismiss: () -> Unit) {
                     )
                     Text(nextText, fontSize = 14.sp, color = Muted)
                 }
-                IconAction("check") {
+                IconAction("check", onClick = {
                     val alarm = Alarm(
                         id = editing?.id ?: Store.newAlarmId(ctx),
                         hour = hour,
@@ -231,7 +231,7 @@ private fun AlarmSheet(editing: Alarm?, onDismiss: () -> Unit) {
                     Store.upsertAlarm(ctx, alarm)
                     Scheduler.schedule(ctx, alarm)
                     onDismiss()
-                }
+                })
             }
 
             Row(
