@@ -5,7 +5,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
-import com.yousser.clock.alarm.Alarm
+import com.yousser.clock.data.Alarm
 import com.yousser.clock.alarm.Scheduler
 import com.yousser.clock.data.Store
 import com.yousser.clock.data.TimerMode
