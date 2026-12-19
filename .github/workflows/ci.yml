@@ -103,10 +103,14 @@ jobs:
 
       - name: Install emulator and system image
         run: |
+          set -o pipefail
           SDKM="$ANDROID_HOME/cmdline-tools/latest/bin"
           yes | "$SDKM/sdkmanager" --licenses >/dev/null || true
-          "$SDKM/sdkmanager" --install "platform-tools" "emulator" "platforms;android-34" "system-images;android-34;google_apis;x86_64"
-          echo no | "$SDKM/avdmanager" create avd -n test -k "system-images;android-34;google_apis;x86_64" -d pixel_6 --force
+          "$SDKM/sdkmanager" --install "platform-tools" "emulator" "platforms;android-34" "system-images;android-34;google_apis;x86_64" > "$RUNNER_TEMP/sdk-install.txt" 2>&1
+          mkdir -p "$HOME/.android/avd"
+          echo no | "$SDKM/avdmanager" --verbose create avd -n test -k "system-images;android-34;google_apis;x86_64" -d pixel_6 --force 2>&1 | tee "$RUNNER_TEMP/avd-create.txt"
+          "$SDKM/avdmanager" list avd 2>&1 | tee "$RUNNER_TEMP/avd-list.txt"
+          grep -q "Name: test" "$RUNNER_TEMP/avd-list.txt" || { echo "AVD test was not created"; ls -la "$HOME/.android" "$HOME/.android/avd" || true; tail -n 40 "$RUNNER_TEMP/sdk-install.txt" | tr '\r' '\n' | tail -n 15; exit 1; }
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
 
       - name: Start emulator
