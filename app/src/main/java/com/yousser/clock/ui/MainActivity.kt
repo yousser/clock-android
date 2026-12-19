@@ -123,7 +123,7 @@ fun App() {
                             Modifier.weight(1f).clickable { tab = i },
                             horizontalAlignment = Align.CenterHorizontally
                         ) {
-                            Glyph(glyph, if (selected) Ink else Muted, Modifier.size(26.dp))
+                            Glyph(glyph, if (selected) Ink else Muted, Modifier.size(26.dp), filled = selected)
                             Text(
                                 text = label,
                                 fontSize = 12.sp,

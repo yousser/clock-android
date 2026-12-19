@@ -1,6 +1,7 @@
 package com.yousser.clock.ui
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -20,11 +21,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.res.painterResource
+import com.yousser.clock.R
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
@@ -208,84 +209,31 @@ fun RoundButton(onClick: () -> Unit, modifier: Modifier = Modifier, content: @Co
 
 /** Glyphs drawn with canvas so they match the design without extra icon assets. */
 @Composable
-fun Glyph(kind: String, color: Color, modifier: Modifier = Modifier.size(24.dp)) {
-    Canvas(modifier) {
-        val w = size.width
-        val h = size.height
-        val stroke = w * 0.09f
-        when (kind) {
-            "alarm" -> {
-                drawCircle(color, radius = w * 0.4f, center = center)
-                drawCircle(Color.White, radius = w * 0.3f, center = center)
-                drawLine(color, center, Offset(center.x, center.y - w * 0.2f), strokeWidth = stroke, cap = StrokeCap.Round)
-                drawLine(color, center, Offset(center.x + w * 0.14f, center.y + w * 0.06f), strokeWidth = stroke, cap = StrokeCap.Round)
-                drawLine(color, Offset(w * 0.02f, h * 0.2f), Offset(w * 0.18f, h * 0.04f), strokeWidth = stroke * 1.2f, cap = StrokeCap.Round)
-                drawLine(color, Offset(w * 0.98f, h * 0.2f), Offset(w * 0.82f, h * 0.04f), strokeWidth = stroke * 1.2f, cap = StrokeCap.Round)
-            }
-            "world" -> {
-                drawCircle(color, radius = w * 0.46f, center = center)
-                drawLine(Color.White, center, Offset(center.x, center.y - w * 0.26f), strokeWidth = stroke, cap = StrokeCap.Round)
-                drawLine(Color.White, center, Offset(center.x + w * 0.2f, center.y + w * 0.1f), strokeWidth = stroke, cap = StrokeCap.Round)
-            }
-            "stopwatch" -> {
-                drawCircle(color, radius = w * 0.4f, center = Offset(center.x, center.y + w * 0.06f))
-                drawRect(color, Offset(w * 0.4f, 0f), Size(w * 0.2f, w * 0.14f))
-                drawLine(Color.White, Offset(center.x, center.y + w * 0.06f), Offset(center.x, center.y - w * 0.1f), strokeWidth = stroke, cap = StrokeCap.Round)
-            }
-            "timer" -> {
-                val p = Path().apply {
-                    moveTo(w * 0.2f, h * 0.06f)
-                    lineTo(w * 0.8f, h * 0.06f)
-                    lineTo(w * 0.5f, h * 0.5f)
-                    lineTo(w * 0.8f, h * 0.94f)
-                    lineTo(w * 0.2f, h * 0.94f)
-                    lineTo(w * 0.5f, h * 0.5f)
-                    close()
-                }
-                drawPath(p, color)
-            }
-            "play" -> {
-                val p = Path().apply {
-                    moveTo(w * 0.3f, h * 0.2f)
-                    lineTo(w * 0.85f, h * 0.5f)
-                    lineTo(w * 0.3f, h * 0.8f)
-                    close()
-                }
-                drawPath(p, color)
-            }
-            "pause" -> {
-                drawRoundRect(color, Offset(w * 0.28f, h * 0.22f), Size(w * 0.16f, h * 0.56f), androidx.compose.ui.geometry.CornerRadius(3f))
-                drawRoundRect(color, Offset(w * 0.56f, h * 0.22f), Size(w * 0.16f, h * 0.56f), androidx.compose.ui.geometry.CornerRadius(3f))
-            }
-            "plus" -> {
-                drawLine(color, Offset(w * 0.5f, h * 0.15f), Offset(w * 0.5f, h * 0.85f), strokeWidth = stroke, cap = StrokeCap.Round)
-                drawLine(color, Offset(w * 0.15f, h * 0.5f), Offset(w * 0.85f, h * 0.5f), strokeWidth = stroke, cap = StrokeCap.Round)
-            }
-            "close" -> {
-                drawLine(color, Offset(w * 0.15f, h * 0.15f), Offset(w * 0.85f, h * 0.85f), strokeWidth = stroke, cap = StrokeCap.Round)
-                drawLine(color, Offset(w * 0.85f, h * 0.15f), Offset(w * 0.15f, h * 0.85f), strokeWidth = stroke, cap = StrokeCap.Round)
-            }
-            "check" -> {
-                val p = Path().apply {
-                    moveTo(w * 0.12f, h * 0.52f)
-                    lineTo(w * 0.4f, h * 0.8f)
-                    lineTo(w * 0.88f, h * 0.2f)
-                }
-                drawPath(p, color, style = Stroke(width = stroke, cap = StrokeCap.Round))
-            }
-            "dots" -> {
-                for (i in 0 until 3) drawCircle(color, radius = w * 0.07f, center = Offset(center.x, h * (0.2f + i * 0.3f)))
-            }
-            "back" -> {
-                drawLine(color, Offset(w * 0.8f, h * 0.5f), Offset(w * 0.2f, h * 0.5f), strokeWidth = stroke, cap = StrokeCap.Round)
-                drawLine(color, Offset(w * 0.2f, h * 0.5f), Offset(w * 0.5f, h * 0.2f), strokeWidth = stroke, cap = StrokeCap.Round)
-                drawLine(color, Offset(w * 0.2f, h * 0.5f), Offset(w * 0.5f, h * 0.8f), strokeWidth = stroke, cap = StrokeCap.Round)
-            }
-            "chevron" -> {
-                drawLine(color, Offset(w * 0.6f, h * 0.2f), Offset(w * 0.3f, h * 0.5f), strokeWidth = stroke, cap = StrokeCap.Round)
-                drawLine(color, Offset(w * 0.3f, h * 0.5f), Offset(w * 0.6f, h * 0.8f), strokeWidth = stroke, cap = StrokeCap.Round)
-            }
-        }
+fun Glyph(kind: String, color: Color, modifier: Modifier = Modifier.size(24.dp), filled: Boolean = false) {
+    val res = glyphRes(kind, filled)
+    if (res != 0) {
+        Image(
+            painter = painterResource(res),
+            contentDescription = null,
+            colorFilter = ColorFilter.tint(color),
+            modifier = modifier,
+        )
     }
+}
+
+private fun glyphRes(kind: String, filled: Boolean): Int = when (kind) {
+    "alarm" -> if (filled) R.drawable.ic_glyph_alarm_filled else R.drawable.ic_glyph_alarm
+    "world" -> if (filled) R.drawable.ic_glyph_world_filled else R.drawable.ic_glyph_world
+    "stopwatch" -> if (filled) R.drawable.ic_glyph_stopwatch_filled else R.drawable.ic_glyph_stopwatch
+    "timer" -> if (filled) R.drawable.ic_glyph_timer_filled else R.drawable.ic_glyph_timer
+    "play" -> if (filled) R.drawable.ic_glyph_play_filled else R.drawable.ic_glyph_play
+    "pause" -> if (filled) R.drawable.ic_glyph_pause_filled else R.drawable.ic_glyph_pause
+    "plus" -> if (filled) R.drawable.ic_glyph_plus_filled else R.drawable.ic_glyph_plus
+    "close" -> if (filled) R.drawable.ic_glyph_close_filled else R.drawable.ic_glyph_close
+    "check" -> if (filled) R.drawable.ic_glyph_check_filled else R.drawable.ic_glyph_check
+    "dots" -> if (filled) R.drawable.ic_glyph_dots_filled else R.drawable.ic_glyph_dots
+    "back" -> if (filled) R.drawable.ic_glyph_back_filled else R.drawable.ic_glyph_back
+    "chevron" -> if (filled) R.drawable.ic_glyph_chevron_filled else R.drawable.ic_glyph_chevron
+    else -> 0
 }
 
