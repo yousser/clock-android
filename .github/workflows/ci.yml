@@ -101,20 +101,36 @@ jobs:
       - name: Install Pillow
         run: python3 -m pip install --quiet pillow
 
+      - name: Install emulator and system image
+        run: |
+          SDKM="$ANDROID_HOME/cmdline-tools/latest/bin"
+          yes | "$SDKM/sdkmanager" --licenses >/dev/null || true
+          "$SDKM/sdkmanager" --install "platform-tools" "emulator" "platforms;android-34" "system-images;android-34;google_apis;x86_64"
+          echo no | "$SDKM/avdmanager" create avd -n test -k "system-images;android-34;google_apis;x86_64" -d pixel_6 --force
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+
+      - name: Start emulator
+        run: |
+          nohup "$ANDROID_HOME/emulator/emulator" -avd test -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot -memory 4096 > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          echo "emulator started"
+
+      - name: Wait for emulator boot
+        timeout-minutes: 15
+        run: |
+          "$ANDROID_HOME/platform-tools/adb" wait-for-device
+          until [ "$("$ANDROID_HOME/platform-tools/adb" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ]; do sleep 5; done
+          echo "emulator booted"
+
       - name: Run emulator checks
-        uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: 34
-          arch: x86_64
-          target: google_apis
-          profile: pixel_6
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          disable-animations: true
-          script: |
-            mkdir -p app/build/outputs/apk/debug app/build/outputs/apk/androidTest/debug
-            cp apks/app-debug.apk app/build/outputs/apk/debug/app-debug.apk
-            cp apks/app-debug-androidTest.apk app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
-            bash .github/scripts/emulator.sh
+        run: |
+          mkdir -p app/build/outputs/apk/debug app/build/outputs/apk/androidTest/debug
+          cp apks/app-debug.apk app/build/outputs/apk/debug/app-debug.apk
+          cp apks/app-debug-androidTest.apk app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          bash .github/scripts/emulator.sh
+
+      - name: Show emulator log on failure
+        if: failure()
+        run: tail -n 80 "$RUNNER_TEMP/emulator.log" || true
 
       - name: Upload screenshots and comparisons
         if: always()
