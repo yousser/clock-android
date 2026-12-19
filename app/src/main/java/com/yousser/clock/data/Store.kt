@@ -1,0 +1,219 @@
+package com.yousser.clock.data
+
+import android.content.Context
+import org.json.JSONArray
+import org.json.JSONObject
+
+data class Alarm(
+    val id: Int,
+    val hour: Int,
+    val minute: Int,
+    val enabled: Boolean = true,
+    /** Bit 0 = Monday ... bit 6 = Sunday. 0 means a one-time alarm. */
+    val daysMask: Int = 0,
+    val ringtone: String? = null,
+    val vibrate: Boolean = true,
+    val deleteAfterRing: Boolean = false,
+    val label: String = ""
+) {
+    fun toJson(): JSONObject = JSONObject()
+        .put("id", id)
+        .put("h", hour)
+        .put("m", minute)
+        .put("on", enabled)
+        .put("days", daysMask)
+        .put("ring", ringtone ?: "")
+        .put("vib", vibrate)
+        .put("del", deleteAfterRing)
+        .put("label", label)
+
+    companion object {
+        fun fromJson(o: JSONObject) = Alarm(
+            id = o.getInt("id"),
+            hour = o.getInt("h"),
+            minute = o.getInt("m"),
+            enabled = o.optBoolean("on", true),
+            daysMask = o.optInt("days", 0),
+            ringtone = o.optString("ring", "").ifEmpty { null },
+            vibrate = o.optBoolean("vib", true),
+            deleteAfterRing = o.optBoolean("del", false),
+            label = o.optString("label", "")
+        )
+    }
+}
+
+data class StopwatchState(
+    val running: Boolean = false,
+    val accumulatedMs: Long = 0L,
+    /** SystemClock.elapsedRealtime() when the current run started. */
+    val startedAtElapsed: Long = 0L,
+    val laps: List<Long> = emptyList()
+)
+
+enum class TimerMode { IDLE, RUNNING, PAUSED }
+
+data class TimerState(
+    val mode: TimerMode = TimerMode.IDLE,
+    /** Wall-clock time (ms) when a running timer ends. */
+    val endAtWall: Long = 0L,
+    val remainingMs: Long = 0L
+)
+
+object Store {
+    private const val PREFS = "clock_store"
+    const val DEFAULT_SILENCE_MINUTES = 10
+    const val DEFAULT_SNOOZE_MINUTES = 5
+    private val DEFAULT_CITIES = listOf("Asia/Riyadh", "Africa/Casablanca")
+
+    private fun prefs(ctx: Context) = ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    // ---- alarms ----
+
+    fun alarms(ctx: Context): List<Alarm> {
+        val raw = prefs(ctx).getString("alarms", null) ?: return emptyList()
+        return try {
+            val arr = JSONArray(raw)
+            (0 until arr.length()).map { Alarm.fromJson(arr.getJSONObject(it)) }
+        } catch (e: Exception) {
+            emptyList()
+        }
+    }
+
+    fun saveAlarms(ctx: Context, list: List<Alarm>) {
+        val arr = JSONArray()
+        list.forEach { arr.put(it.toJson()) }
+        prefs(ctx).edit().putString("alarms", arr.toString()).apply()
+    }
+
+    fun alarm(ctx: Context, id: Int): Alarm? = alarms(ctx).firstOrNull { it.id == id }
+
+    fun upsertAlarm(ctx: Context, alarm: Alarm) {
+        val list = alarms(ctx).filter { it.id != alarm.id } + alarm
+        saveAlarms(ctx, list.sortedWith(compareBy({ it.hour }, { it.minute }, { it.id })))
+    }
+
+    fun deleteAlarm(ctx: Context, id: Int) {
+        saveAlarms(ctx, alarms(ctx).filter { it.id != id })
+    }
+
+    fun newAlarmId(ctx: Context): Int {
+        val p = prefs(ctx)
+        val id = p.getInt("next_alarm_id", 1)
+        p.edit().putInt("next_alarm_id", id + 1).apply()
+        return id
+    }
+
+    // ---- world clock ----
+
+    fun cities(ctx: Context): List<String> {
+        val raw = prefs(ctx).getString("cities", null) ?: return DEFAULT_CITIES
+        return try {
+            val arr = JSONArray(raw)
+            (0 until arr.length()).map { arr.getString(it) }
+        } catch (e: Exception) {
+            DEFAULT_CITIES
+        }
+    }
+
+    fun saveCities(ctx: Context, zones: List<String>) {
+        val arr = JSONArray()
+        zones.forEach { arr.put(it) }
+        prefs(ctx).edit().putString("cities", arr.toString()).apply()
+    }
+
+    // ---- stopwatch ----
+
+    fun stopwatch(ctx: Context): StopwatchState {
+        val raw = prefs(ctx).getString("stopwatch", null) ?: return StopwatchState()
+        return try {
+            val o = JSONObject(raw)
+            val laps = o.optJSONArray("laps")
+            val list = if (laps == null) emptyList() else (0 until laps.length()).map { laps.getLong(it) }
+            StopwatchState(
+                running = o.optBoolean("running", false),
+                accumulatedMs = o.optLong("acc", 0L),
+                startedAtElapsed = o.optLong("start", 0L),
+                laps = list
+            )
+        } catch (e: Exception) {
+            StopwatchState()
+        }
+    }
+
+    fun saveStopwatch(ctx: Context, s: StopwatchState) {
+        val laps = JSONArray()
+        s.laps.forEach { laps.put(it) }
+        val o = JSONObject()
+            .put("running", s.running)
+            .put("acc", s.accumulatedMs)
+            .put("start", s.startedAtElapsed)
+            .put("laps", laps)
+        prefs(ctx).edit().putString("stopwatch", o.toString()).apply()
+    }
+
+    // ---- timer ----
+
+    fun timer(ctx: Context): TimerState {
+        val raw = prefs(ctx).getString("timer", null) ?: return TimerState()
+        return try {
+            val o = JSONObject(raw)
+            TimerState(
+                mode = TimerMode.valueOf(o.optString("mode", "IDLE")),
+                endAtWall = o.optLong("end", 0L),
+                remainingMs = o.optLong("rem", 0L)
+            )
+        } catch (e: Exception) {
+            TimerState()
+        }
+    }
+
+    fun saveTimer(ctx: Context, t: TimerState) {
+        val o = JSONObject()
+            .put("mode", t.mode.name)
+            .put("end", t.endAtWall)
+            .put("rem", t.remainingMs)
+        prefs(ctx).edit().putString("timer", o.toString()).apply()
+    }
+
+    /** Returns the timer state, moving a running timer that already passed to IDLE. */
+    fun timerSnapshot(ctx: Context): TimerState {
+        val t = timer(ctx)
+        if (t.mode == TimerMode.RUNNING && t.endAtWall <= System.currentTimeMillis()) {
+            val idle = TimerState()
+            saveTimer(ctx, idle)
+            return idle
+        }
+        return t
+    }
+
+    fun recentTimers(ctx: Context): List<Long> {
+        val raw = prefs(ctx).getString("recent_timers", null) ?: return emptyList()
+        return try {
+            val arr = JSONArray(raw)
+            (0 until arr.length()).map { arr.getLong(it) }
+        } catch (e: Exception) {
+            emptyList()
+        }
+    }
+
+    fun addRecentTimer(ctx: Context, durationMs: Long) {
+        val list = (listOf(durationMs) + recentTimers(ctx).filter { it != durationMs }).take(6)
+        val arr = JSONArray()
+        list.forEach { arr.put(it) }
+        prefs(ctx).edit().putString("recent_timers", arr.toString()).apply()
+    }
+
+    // ---- settings ----
+
+    fun silenceMinutes(ctx: Context): Int = prefs(ctx).getInt("silence_minutes", DEFAULT_SILENCE_MINUTES)
+
+    fun setSilenceMinutes(ctx: Context, minutes: Int) {
+        prefs(ctx).edit().putInt("silence_minutes", minutes).apply()
+    }
+
+    fun snoozeMinutes(ctx: Context): Int = prefs(ctx).getInt("snooze_minutes", DEFAULT_SNOOZE_MINUTES)
+
+    fun setSnoozeMinutes(ctx: Context, minutes: Int) {
+        prefs(ctx).edit().putInt("snooze_minutes", minutes).apply()
+    }
+}
