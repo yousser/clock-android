@@ -22,6 +22,7 @@ object Scheduler {
     const val EXTRA_SNOOZE = "snooze"
     private const val SNOOZE_REQUEST_OFFSET = 1_000_000
     private const val TIMER_REQUEST = 2_000_000
+    private const val PRE_RING_REQUEST_OFFSET = 3_000_000
 
     private fun alarmManager(ctx: Context) = ctx.getSystemService(AlarmManager::class.java)
 
@@ -44,20 +45,67 @@ object Scheduler {
     fun nextTrigger(alarm: Alarm, now: ZonedDateTime = ZonedDateTime.now()): ZonedDateTime =
         AlarmMath.nextTrigger(alarm.hour, alarm.minute, alarm.daysMask, now)
 
+    private fun preRingIntent(ctx: Context, id: Int, triggerMs: Long): PendingIntent {
+        val intent = Intent(ctx, AlarmReceiver::class.java)
+            .setAction(Upcoming.ACTION_PRE_RING)
+            .putExtra(EXTRA_ID, id)
+            .putExtra(Upcoming.EXTRA_TRIGGER, triggerMs)
+        return PendingIntent.getBroadcast(
+            ctx, PRE_RING_REQUEST_OFFSET + id, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+    }
+
     fun schedule(ctx: Context, alarm: Alarm) {
+        cancelPreRing(ctx, alarm.id)
         if (!alarm.enabled) {
             cancel(ctx, alarm.id)
             return
         }
-        val at = nextTrigger(alarm).toInstant().toEpochMilli()
+        var trigger = nextTrigger(alarm)
+        // A skipped occurrence is passed over: the next one after it rings instead.
+        if (AlarmMath.isSkipped(Store.skippedTrigger(ctx, alarm.id), trigger.toInstant().toEpochMilli())) {
+            trigger = nextTrigger(alarm, trigger.plusMinutes(1))
+        }
+        val at = trigger.toInstant().toEpochMilli()
         alarmManager(ctx).setAlarmClock(
             AlarmManager.AlarmClockInfo(at, showIntent(ctx)),
             fireIntent(ctx, alarm.id, snooze = false)
         )
+        if (Store.preRingOn(ctx)) {
+            AlarmMath.preRingAt(at, System.currentTimeMillis())?.let { preAt ->
+                try {
+                    alarmManager(ctx).setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, preAt, preRingIntent(ctx, alarm.id, at))
+                } catch (e: SecurityException) {
+                    alarmManager(ctx).setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, preAt, preRingIntent(ctx, alarm.id, at))
+                }
+            }
+        }
     }
 
     fun cancel(ctx: Context, id: Int) {
+        cancelPreRing(ctx, id)
         alarmManager(ctx).cancel(fireIntent(ctx, id, snooze = false))
+    }
+
+    private fun cancelPreRing(ctx: Context, id: Int) {
+        alarmManager(ctx).cancel(preRingIntent(ctx, id, 0L))
+        Upcoming.cancel(ctx, id)
+    }
+
+    /**
+     * The member tapped skip on the pre-ring notification. A repeating alarm passes over this
+     * occurrence; a one-time alarm is switched off.
+     */
+    fun skip(ctx: Context, id: Int, triggerMs: Long) {
+        Upcoming.cancel(ctx, id)
+        val alarm = Store.alarm(ctx, id) ?: return
+        if (alarm.daysMask == 0) {
+            Store.upsertAlarm(ctx, alarm.copy(enabled = false))
+            cancel(ctx, id)
+        } else {
+            Store.setSkippedTrigger(ctx, id, triggerMs)
+            schedule(ctx, alarm)
+        }
     }
 
     fun rescheduleAll(ctx: Context) {
@@ -69,6 +117,7 @@ object Scheduler {
         Store.alarms(ctx).filter { it.enabled }.map { nextTrigger(it) }.minOrNull()
 
     fun snooze(ctx: Context, id: Int, minutes: Int) {
+        Upcoming.cancel(ctx, id)
         val at = System.currentTimeMillis() + minutes * 60_000L
         alarmManager(ctx).setAlarmClock(
             AlarmManager.AlarmClockInfo(at, showIntent(ctx)),

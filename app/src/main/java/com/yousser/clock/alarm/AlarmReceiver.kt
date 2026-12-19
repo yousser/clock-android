@@ -8,7 +8,10 @@ import com.yousser.clock.data.Store
 import com.yousser.clock.data.TimerMode
 import com.yousser.clock.data.TimerState
 
-/** Receives AlarmManager fires for alarms and the timer. Starts RingService in the foreground. */
+/**
+ * Receives AlarmManager fires for alarms and the timer, the pre-ring notification and its skip button.
+ * Starts RingService in the foreground when something rings.
+ */
 class AlarmReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         when (intent.action) {
@@ -18,6 +21,9 @@ class AlarmReceiver : BroadcastReceiver() {
                 val alarm = Store.alarm(context, id)
                 if (!snooze) {
                     if (alarm == null || !alarm.enabled) return
+                    // A fresh ring starts with all snoozes available again.
+                    Store.setSnoozesUsed(context, 0)
+                    Upcoming.cancel(context, id)
                     // Arm the next occurrence right away (repeating alarms, or one-time alarms are switched off).
                     if (alarm.daysMask == 0) {
                         Store.upsertAlarm(context, alarm.copy(enabled = false))
@@ -33,6 +39,18 @@ class AlarmReceiver : BroadcastReceiver() {
                 if (t.mode != TimerMode.RUNNING) return
                 Store.saveTimer(context, TimerState())
                 startRing(context, RingService.KIND_TIMER, -1, false)
+            }
+            Upcoming.ACTION_PRE_RING -> {
+                val id = intent.getIntExtra(Scheduler.EXTRA_ID, -1)
+                val trigger = intent.getLongExtra(Upcoming.EXTRA_TRIGGER, 0L)
+                val alarm = Store.alarm(context, id) ?: return
+                if (!alarm.enabled || Store.skippedTrigger(context, id) == trigger) return
+                Upcoming.show(context, alarm, trigger)
+            }
+            Upcoming.ACTION_SKIP -> {
+                val id = intent.getIntExtra(Scheduler.EXTRA_ID, -1)
+                val trigger = intent.getLongExtra(Upcoming.EXTRA_TRIGGER, 0L)
+                Scheduler.skip(context, id, trigger)
             }
         }
     }

@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.gestures.snapping.SnapPosition
+import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -133,7 +135,7 @@ fun WheelPicker(
         derivedStateOf {
             val f = listState.firstVisibleItemIndex
             val off = listState.firstVisibleItemScrollOffset
-            (f + if (off > itemPx / 2) 1 else 0).coerceIn(0, items.size - 1)
+            clampIndex(f + if (off > itemPx / 2) 1 else 0, items.size)
         }
     }
     val context = LocalContext.current
@@ -152,10 +154,13 @@ fun WheelPicker(
     LaunchedEffect(selected) {
         if (current != selected && !listState.isScrollInProgress) listState.scrollToItem(selected)
     }
+    // Momentum fling that decelerates after the finger lifts, then eases onto the centre row.
+    val fling = rememberSnapFlingBehavior(lazyListState = listState, snapPosition = SnapPosition.Center)
     LazyColumn(
         state = listState,
         modifier = modifier.height(itemHeight * 5),
-        horizontalAlignment = Alignment.CenterHorizontally
+        horizontalAlignment = Alignment.CenterHorizontally,
+        flingBehavior = fling
     ) {
         items(items.size + 4) { idx ->
             if (idx < 2 || idx >= items.size + 2) {
@@ -237,12 +242,16 @@ private fun glyphRes(kind: String, filled: Boolean): Int = when (kind) {
     "timer" -> if (filled) R.drawable.ic_glyph_timer_filled else R.drawable.ic_glyph_timer
     "play" -> if (filled) R.drawable.ic_glyph_play_filled else R.drawable.ic_glyph_play
     "pause" -> if (filled) R.drawable.ic_glyph_pause_filled else R.drawable.ic_glyph_pause
-    "plus" -> if (filled) R.drawable.ic_glyph_plus_filled else R.drawable.ic_glyph_plus
-    "close" -> if (filled) R.drawable.ic_glyph_close_filled else R.drawable.ic_glyph_close
-    "check" -> if (filled) R.drawable.ic_glyph_check_filled else R.drawable.ic_glyph_check
-    "dots" -> if (filled) R.drawable.ic_glyph_dots_filled else R.drawable.ic_glyph_dots
-    "back" -> if (filled) R.drawable.ic_glyph_back_filled else R.drawable.ic_glyph_back
-    "chevron" -> if (filled) R.drawable.ic_glyph_chevron_filled else R.drawable.ic_glyph_chevron
+    "plus" -> R.drawable.ic_glyph_plus
+    "close" -> R.drawable.ic_glyph_close
+    "check" -> R.drawable.ic_glyph_check
+    "dots" -> R.drawable.ic_glyph_dots
+    "back" -> R.drawable.ic_glyph_back
+    "chevron" -> R.drawable.ic_glyph_chevron
+    "selector" -> R.drawable.ic_glyph_selector
+    "lap" -> R.drawable.ic_glyph_lap
+    "reset" -> R.drawable.ic_glyph_reset
+    "trash" -> R.drawable.ic_glyph_trash
     else -> 0
 }
 

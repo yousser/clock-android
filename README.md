@@ -35,7 +35,7 @@ The GitHub Actions workflow (`.github/workflows/ci.yml`) runs unit tests, lint a
 
 ## الأيقونات / Icons
 
-The tab and button icons (`app/src/main/res/drawable/ic_glyph_*.xml`) and the status bar icon were drawn by hand for this project. They are not taken from an open-source icon set, so no third-party licence applies. The launcher icon is based on the app's own design image, with its white background removed.
+The tab and button icons (`app/src/main/res/drawable/ic_glyph_*.xml`) are converted from [Tabler Icons](https://tabler.io/icons) (MIT licence, copyright Paweł Kuna, see [licenses/Tabler-Icons-MIT.txt](licenses/Tabler-Icons-MIT.txt)). Outline icons are used for unselected tabs and filled ones for the selected tab. The launcher icon is based on the app's own design image, with its white background removed.
 
 ## الترخيص / License
 
