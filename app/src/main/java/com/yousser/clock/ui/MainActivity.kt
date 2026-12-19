@@ -314,7 +314,7 @@ fun HelpScreen(onBack: () -> Unit) {
             onButton = {
                 open(
                     Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, pkgUri),
-                    Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATIONS)
+                    Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
                 )
             }
         )

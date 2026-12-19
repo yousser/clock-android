@@ -4,7 +4,7 @@ import android.app.AlarmManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
-import com.yousser.clock.MainActivity
+import com.yousser.clock.ui.MainActivity
 import com.yousser.clock.data.Alarm
 import com.yousser.clock.data.Store
 import com.yousser.clock.data.TimerMode

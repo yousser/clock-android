@@ -48,7 +48,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.yousser.clock.alarm.Alarm
+import com.yousser.clock.data.Alarm
 import com.yousser.clock.alarm.AlarmMath
 import com.yousser.clock.alarm.Scheduler
 import com.yousser.clock.data.Store
