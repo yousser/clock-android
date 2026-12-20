@@ -12,12 +12,13 @@ until [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = "1" ]; do sleep
 adb shell settings put global window_animation_scale 0
 adb shell settings put global transition_animation_scale 0
 adb shell settings put global animator_duration_scale 0
-# Arabic locale for the system UI (best effort; the app forces right-to-left layout itself).
-adb root >/dev/null 2>&1 && adb wait-for-device || true
-adb shell settings put system system_locales ar-EG >/dev/null 2>&1 || true
-
 adb install -r "$ROOT/app/build/outputs/apk/debug/app-debug.apk"
 adb shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS || true
+# Show the app in Arabic (per-app locale, best effort; the device itself stays en-US). The app's
+# Arabic strings are the default ones, so this makes the captures match what the member sees.
+adb shell cmd locale set-app-locales "$PKG" --locales ar-EG >/dev/null 2>&1 \
+  || adb shell cmd locale set-app-locales "$PKG" --locales ar >/dev/null 2>&1 \
+  || echo "per-app locale not set; captures may show English labels"
 adb logcat -c
 
 # Two switched-off alarms so the list, the multi-select bar and the settings have content.
@@ -37,6 +38,18 @@ adb shell run-as "$PKG" cat shared_prefs/clock_store.xml > "$OUT/seed-check.txt"
 adb shell am start -n "$PKG/.ui.MainActivity"
 sleep 4
 python3 -I "$ROOT/.github/scripts/shots.py" "$OUT/shots" || echo "screenshot step failed"
+
+# Every capture the review depends on must exist; a missing one fails the run instead of passing silently.
+missing=""
+for name in 1-alarm 7-settings 7b-settings-slider-min 7b-settings-slider-mid 7b-settings-slider-max \
+  11-dark-settings 11b-dark-settings-slider-min 11b-dark-settings-slider-mid 11b-dark-settings-slider-max \
+  13-home-screen 17-switch-off-sheet 18-dark-switch-off-sheet; do
+  [ -s "$OUT/shots/$name.png" ] || missing="$missing $name"
+done
+if [ -n "$missing" ]; then
+  echo "Missing required screenshots:$missing"
+  exit 1
+fi
 
 # Dark mode must not leave a bright strip at the bottom (the white strip bug).
 PIXEL_PY="$HOME/pixel-venv/bin/python"
