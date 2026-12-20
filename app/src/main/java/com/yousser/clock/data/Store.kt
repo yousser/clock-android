@@ -1,6 +1,7 @@
 package com.yousser.clock.data
 
 import android.content.Context
+import com.yousser.clock.alarm.AlarmMath
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -319,11 +320,28 @@ object Store {
         prefs(ctx).edit().putString("timer_ringtone", uri).apply()
     }
 
-    /** Trigger time (epoch ms) of the occurrence the member skipped from the pre-ring notification; 0 when none. */
-    fun skippedTrigger(ctx: Context, alarmId: Int): Long = prefs(ctx).getLong("skip_$alarmId", 0L)
+    /**
+     * Trigger times (epoch ms) of the occurrences the member skipped for an alarm, from the pre-ring
+     * notification or the switch-off sheet. The legacy single-slot key is still read.
+     */
+    fun skippedTriggers(ctx: Context, alarmId: Int): Set<Long> {
+        val p = prefs(ctx)
+        val legacy = p.getLong("skip_$alarmId", 0L)
+        val set = AlarmMath.decodeSkips(p.getString("skips_$alarmId", "") ?: "")
+        return if (legacy != 0L) set + legacy else set
+    }
 
-    fun setSkippedTrigger(ctx: Context, alarmId: Int, triggerMs: Long) {
-        prefs(ctx).edit().putLong("skip_$alarmId", triggerMs).apply()
+    /** Adds one skipped occurrence and drops the ones already in the past at [nowMs]. */
+    fun addSkippedTrigger(ctx: Context, alarmId: Int, triggerMs: Long, nowMs: Long) {
+        val kept = AlarmMath.pruneSkips(skippedTriggers(ctx, alarmId) + triggerMs, nowMs)
+        prefs(ctx).edit()
+            .putString("skips_$alarmId", AlarmMath.encodeSkips(kept))
+            .remove("skip_$alarmId")
+            .apply()
+    }
+
+    fun clearSkippedTriggers(ctx: Context, alarmId: Int) {
+        prefs(ctx).edit().remove("skips_$alarmId").remove("skip_$alarmId").apply()
     }
 
     fun setSnoozeMinutes(ctx: Context, minutes: Int) {

@@ -41,7 +41,7 @@ jobs:
           echo "$HOME/tools/gradle-8.7/bin" >> "$GITHUB_PATH"
 
       - name: Unit tests, lint and debug builds
-        run: gradle --no-daemon testDebugUnitTest lintDebug assembleDebug assembleDebugAndroidTest
+        run: gradle --no-daemon testDebugUnitTest lintDebug assembleDebug
 
       - name: Build signed release APK
         env:
@@ -63,7 +63,6 @@ jobs:
           mkdir -p stage
           cp app/build/outputs/apk/release/app-release.apk "stage/clock-android-$VERSION.apk"
           cp app/build/outputs/apk/debug/app-debug.apk stage/app-debug.apk
-          cp app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk stage/app-debug-androidTest.apk
           "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --verbose --print-certs "stage/clock-android-$VERSION.apk" | tee "$RUNNER_TEMP/certs.txt"
           grep -q "Verified using v2 scheme (APK Signature Scheme v2): true" "$RUNNER_TEMP/certs.txt"
           # The release key must be the one the members installed before (same signing certificate).
@@ -140,9 +139,8 @@ jobs:
 
       - name: Run emulator checks
         run: |
-          mkdir -p app/build/outputs/apk/debug app/build/outputs/apk/androidTest/debug
+          mkdir -p app/build/outputs/apk/debug
           cp apks/app-debug.apk app/build/outputs/apk/debug/app-debug.apk
-          cp apks/app-debug-androidTest.apk app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
           bash .github/scripts/emulator.sh
 
       - name: Show emulator log on failure
@@ -156,8 +154,9 @@ jobs:
           name: screenshots
           path: |
             out/shots/*.png
+            out/shots/*-geometry.txt
             out/compare/*.png
-            out/instrument.txt
+            out/smoke.txt
             out/logcat.txt
           if-no-files-found: warn
 

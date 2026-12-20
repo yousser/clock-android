@@ -1,4 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">الساعة</string>
+    <string name="switch_off_title">تحديد</string>
+    <string name="skip_once">إيقاف لمرة واحدة في %1$s (%2$s)</string>
+    <string name="stop_repeating">إيقاف تكرار هذا المنبه</string>
+    <string name="cancel">إلغاء</string>
+    <string name="skipped_until">سيتخطى %1$s</string>
 </resources>

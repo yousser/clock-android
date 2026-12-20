@@ -71,6 +71,34 @@ object AlarmMath {
     fun isSkipped(skippedTriggerMs: Long, triggerMs: Long): Boolean =
         skippedTriggerMs != 0L && skippedTriggerMs == triggerMs
 
+    /** Upper bound on how many occurrences are passed over in one walk, so a bad set cannot loop. */
+    private const val MAX_SKIP_WALK = 400
+
+    /**
+     * The next ring after [now] once the occurrences listed in [skipped] (trigger times, epoch ms)
+     * are passed over. A repeating alarm with one skipped occurrence rings at the one after it.
+     */
+    fun effectiveNextTrigger(
+        hour: Int, minute: Int, daysMask: Int, now: ZonedDateTime, skipped: Set<Long>
+    ): ZonedDateTime {
+        var t = nextTrigger(hour, minute, daysMask, now)
+        var walked = 0
+        while (t.toInstant().toEpochMilli() in skipped && walked < MAX_SKIP_WALK) {
+            t = nextTrigger(hour, minute, daysMask, t)
+            walked++
+        }
+        return t
+    }
+
+    /** Skipped trigger times are stored as a comma-separated list of epoch millis. */
+    fun encodeSkips(skipped: Collection<Long>): String = skipped.filter { it != 0L }.sorted().joinToString(",")
+
+    fun decodeSkips(raw: String): Set<Long> =
+        raw.split(',').mapNotNull { it.trim().toLongOrNull() }.filter { it != 0L }.toSet()
+
+    /** Drops skipped occurrences that are already in the past at [nowMs]. */
+    fun pruneSkips(skipped: Set<Long>, nowMs: Long): Set<Long> = skipped.filter { it > nowMs }.toSet()
+
     /**
      * Volume fraction for step [step] of [steps] in the rising-volume ramp. It starts at 10% of
      * [target] and reaches [target] on the last step.

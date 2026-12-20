@@ -1,73 +1,57 @@
 package com.yousser.clock.alarm
 
+import android.app.Activity
 import android.app.NotificationManager
-import android.content.Context
 import android.content.Intent
-import android.view.KeyEvent
+import android.content.res.ColorStateList
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
 import android.os.Build
 import android.os.Bundle
-import androidx.activity.ComponentActivity
-import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.LayoutDirection
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import android.view.Gravity
+import android.view.KeyEvent
+import android.view.View
+import android.view.ViewGroup
+import android.view.WindowManager
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.TextView
 import com.yousser.clock.data.Store
 import com.yousser.clock.util.Fmt
 import java.util.Date
 
+private const val MATCH = ViewGroup.LayoutParams.MATCH_PARENT
+private const val WRAP = ViewGroup.LayoutParams.WRAP_CONTENT
+private val RING_BG = 0xFF1E1F24.toInt()
+private val RING_BUTTON_MUTED = 0xFF3A3D46.toInt()
+// Same blue as the app's fills, so white text on it passes 4.5:1.
+private val RING_BUTTON_BLUE = 0xFF1F6FE0.toInt()
+private val RING_LABEL = 0xFFBDBDBD.toInt()
+
 /** Full-screen ring screen shown over the lock screen. */
-class RingActivity : ComponentActivity() {
+class RingActivity : Activity() {
     private var kind = RingService.KIND_ALARM
     private var alarmId = -1
-    private var snoozing = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         applyLockScreenFlags()
         readIntent(intent)
-        enableEdgeToEdge()
-        setContent {
-            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                MaterialTheme {
-                    RingScreen(
-                        kind = kind,
-                        alarmId = alarmId,
-                        snoozeLeft = snoozeLeft(),
-                        onSnooze = { snooze() },
-                        onDismiss = { dismiss() }
-                    )
-                }
-            }
-        }
+        showRing()
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         readIntent(intent)
+        showRing()
+    }
+
+    private fun showRing() {
+        window.statusBarColor = RING_BG
+        window.navigationBarColor = RING_BG
+        setContentView(buildRing())
     }
 
     private fun readIntent(i: Intent) {
@@ -84,8 +68,8 @@ class RingActivity : ComponentActivity() {
         } else if (lock) {
             @Suppress("DEPRECATION")
             window.addFlags(
-                android.view.WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or
-                    android.view.WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON
+                WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or
+                    WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON
             )
         }
     }
@@ -93,6 +77,87 @@ class RingActivity : ComponentActivity() {
     private fun snoozeLeft(): Boolean =
         kind == RingService.KIND_ALARM && alarmId >= 0 &&
             AlarmMath.snoozeAllowed(Store.snoozesUsed(this), Store.snoozeLimit(this))
+
+    private fun buildRing(): View {
+        val alarm = Store.alarm(this, alarmId)
+        val now = Date()
+
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            addView(ringText(
+                if (kind == RingService.KIND_TIMER) "انتهى المؤقت" else "المنبه يرن",
+                20f, Color.WHITE, "sans-serif-medium"
+            ), lp(WRAP, WRAP))
+            addView(ringText(Fmt.clock(now), 72f, Color.WHITE, "sans-serif-light"), lp(WRAP, WRAP))
+            val label = alarm?.label.orEmpty()
+            if (label.isNotEmpty()) {
+                addView(ringText(label, 18f, RING_LABEL, "sans-serif"), lp(WRAP, WRAP, top = dp(8)))
+            }
+        }
+
+        val buttons = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            if (kind == RingService.KIND_ALARM && snoozeLeft()) {
+                addView(
+                    ringButton("غفوة ${Store.snoozeMinutes(this@RingActivity)} دقائق", RING_BUTTON_MUTED) { snooze() },
+                    lp(0, dp(64), weight = 1f, side = dp(8))
+                )
+            }
+            addView(
+                ringButton("إيقاف", RING_BUTTON_BLUE) { dismiss() },
+                lp(0, dp(64), weight = 1f, side = dp(8))
+            )
+        }
+
+        val column = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(24), dp(32), dp(24), dp(40))
+            addView(header, lp(MATCH, 0, weight = 1f))
+            addView(buttons, lp(MATCH, WRAP))
+        }
+
+        return FrameLayout(this).apply {
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+            setBackgroundColor(RING_BG)
+            addView(column, FrameLayout.LayoutParams(MATCH, MATCH))
+        }
+    }
+
+    private fun ringText(value: String, sizeSp: Float, color: Int, family: String): TextView =
+        TextView(this).apply {
+            text = value
+            textSize = sizeSp
+            setTextColor(color)
+            typeface = Typeface.create(family, Typeface.NORMAL)
+            gravity = Gravity.CENTER
+            textAlignment = View.TEXT_ALIGNMENT_CENTER
+        }
+
+    private fun ringButton(label: String, fill: Int, onClick: () -> Unit): TextView =
+        TextView(this).apply {
+            text = label
+            textSize = 18f
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+            textAlignment = View.TEXT_ALIGNMENT_CENTER
+            maxLines = 1
+            val shape = GradientDrawable().apply {
+                setColor(fill)
+                cornerRadius = dp(32).toFloat()
+            }
+            background = RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), shape, null)
+            setOnClickListener { onClick() }
+        }
+
+    private fun lp(w: Int, h: Int, weight: Float = 0f, top: Int = 0, side: Int = 0): LinearLayout.LayoutParams =
+        LinearLayout.LayoutParams(w, h, weight).apply {
+            topMargin = top
+            leftMargin = side
+            rightMargin = side
+        }
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
     /** Volume keys do what the member chose in extra alarm settings while the ring screen is up. */
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
@@ -127,55 +192,5 @@ class RingActivity : ComponentActivity() {
         }
         stopService()
         finish()
-    }
-}
-
-@Composable
-private fun RingScreen(kind: String, alarmId: Int, snoozeLeft: Boolean, onSnooze: () -> Unit, onDismiss: () -> Unit) {
-    val alarm = Store.alarm(androidx.compose.ui.platform.LocalContext.current, alarmId)
-    val now = Date()
-    Surface(modifier = Modifier.fillMaxSize(), color = Color(0xFF1E1F24)) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .statusBarsPadding()
-                .navigationBarsPadding()
-                .padding(horizontal = 24.dp, vertical = 32.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.SpaceBetween
-        ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(
-                    text = if (kind == RingService.KIND_TIMER) "انتهى المؤقت" else "المنبه يرن",
-                    color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Medium
-                )
-                Text(
-                    text = Fmt.clock(now),
-                    color = Color.White, fontSize = 72.sp, fontWeight = FontWeight.Light
-                )
-                val label = alarm?.label.orEmpty()
-                if (label.isNotEmpty()) {
-                    Text(text = label, color = Color(0xFFBDBDBD), fontSize = 18.sp)
-                }
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(16.dp)
-            ) {
-                if (kind == RingService.KIND_ALARM && snoozeLeft) {
-                    Button(
-                        onClick = onSnooze,
-                        modifier = Modifier.weight(1f).height(64.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF3A3D46))
-                    ) { Text("غفوة ${Store.snoozeMinutes(androidx.compose.ui.platform.LocalContext.current)} دقائق", fontSize = 18.sp) }
-                }
-                Button(
-                    onClick = onDismiss,
-                    modifier = Modifier.weight(1f).height(64.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2F7DF6))
-                ) { Text("إيقاف", fontSize = 18.sp) }
-            }
-            Spacer(Modifier.height(8.dp))
-        }
     }
 }

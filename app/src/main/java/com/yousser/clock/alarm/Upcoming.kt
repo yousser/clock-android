@@ -1,11 +1,11 @@
 package com.yousser.clock.alarm
 
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
-import androidx.core.app.NotificationCompat
 import com.yousser.clock.R
 import com.yousser.clock.data.Alarm
 import com.yousser.clock.data.Store
@@ -52,15 +52,14 @@ object Upcoming {
             ctx, notificationId(alarm.id), Intent(ctx, MainActivity::class.java),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        val n = NotificationCompat.Builder(ctx, CHANNEL_ID)
+        val n = Notification.Builder(ctx, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle("المنبه يرن الساعة $time")
             .setContentText(alarm.label.ifEmpty { "بعد ${AlarmMath.PRE_RING_MINUTES} دقائق" })
-            .setCategory(NotificationCompat.CATEGORY_ALARM)
-            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setCategory(Notification.CATEGORY_ALARM)
             .setVisibility(
-                if (Store.lockScreenOn(ctx)) NotificationCompat.VISIBILITY_PUBLIC
-                else NotificationCompat.VISIBILITY_PRIVATE
+                if (Store.lockScreenOn(ctx)) Notification.VISIBILITY_PUBLIC
+                else Notification.VISIBILITY_PRIVATE
             )
             .setContentIntent(open)
             .setAutoCancel(true)

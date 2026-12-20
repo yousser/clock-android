@@ -1,481 +1,460 @@
 package com.yousser.clock.ui
 
-import android.app.Activity
+import android.app.AlertDialog
+import android.content.Context
 import android.content.Intent
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.media.RingtoneManager
 import android.net.Uri
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.border
-import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TextField
-import androidx.compose.material3.TextFieldDefaults
-import androidx.compose.material3.rememberModalBottomSheetState
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import com.yousser.clock.data.Alarm
+import android.os.Handler
+import android.os.Looper
+import android.view.Gravity
+import android.view.View
+import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import com.yousser.clock.R
 import com.yousser.clock.alarm.AlarmMath
 import com.yousser.clock.alarm.Scheduler
+import com.yousser.clock.data.Alarm
 import com.yousser.clock.data.Store
 import com.yousser.clock.util.Fmt
-import kotlinx.coroutines.delay
+import java.time.DayOfWeek
+import java.time.LocalTime
 import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
+import java.time.format.TextStyle
+import java.util.Locale
 
-@Composable
-fun AlarmTab(onMenu: () -> Unit, selected: Set<Int>, onSelectedChange: (Set<Int>) -> Unit, version: Int) {
-    val ctx = LocalContext.current
-    var alarms by remember(version) { mutableStateOf(Store.alarms(ctx)) }
-    val selecting = selected.isNotEmpty()
-    var sheetFor by remember { mutableStateOf<Alarm?>(null) }
-    var sheetOpen by remember { mutableStateOf(false) }
-    var now by remember { mutableStateOf(ZonedDateTime.now()) }
-    LaunchedEffect(Unit) {
-        while (true) {
-            now = ZonedDateTime.now()
-            delay(15_000)
+/** The alarm list tab: subtitle, cards, multi-select, and the add button. */
+class AlarmPage(private val host: MainActivity) : Screen {
+    private val header = FrameLayout(host)
+    private val subtitle = host.centred("", 22f, Ink)
+    private val list = host.vStack()
+    private val plus = host.roundButton { openSheet(null) }
+    private val handler = Handler(Looper.getMainLooper())
+    private val ticker = object : Runnable {
+        override fun run() {
+            refreshSubtitle()
+            handler.postDelayed(this, 15_000)
         }
     }
-    val soonest = alarms.filter { it.enabled }.minOfOrNull { Scheduler.nextTrigger(it, now) }
-    val subtitle = if (soonest != null) {
-        "التنبيه بعد ${Fmt.hoursMinutes(AlarmMath.wholeMinutesUntil(now, soonest))}"
-    } else {
-        "لا يوجد منبه مفعل"
+
+    override val view: View = buildView()
+
+    private fun buildView(): View {
+        val top = host.vStack().apply {
+            addView(header, host.llp(MATCH, WRAP))
+            addView(subtitle, host.llp(MATCH, WRAP, t = 36, b = 28))
+        }
+        val scroll = ScrollView(host).apply {
+            clipToPadding = false
+            setPadding(host.dp(16), 0, host.dp(16), host.dp(120))
+            addView(list, FrameLayout.LayoutParams(MATCH, WRAP))
+        }
+        val content = host.vStack().apply {
+            addView(top, host.llp(MATCH, WRAP))
+            addView(scroll, host.llp(MATCH, 0, weight = 1f))
+        }
+        // Scroll view sits under the header; the page itself is the full screen.
+        plus.contentDescription = "إضافة منبه"
+        plus.addView(host.glyph("plus", Blue, 26).also { it.layoutParams = host.flp(26, 26, Gravity.CENTER) })
+        plus.elevation = host.dpF(8f)
+        return FrameLayout(host).apply {
+            addView(content, FrameLayout.LayoutParams(MATCH, MATCH))
+            // The button sits on the start (left in RTL) edge, so its margin goes on the left.
+            addView(plus, host.flp(64, 64, Gravity.BOTTOM or Gravity.END, l = 16, b = 16))
+        }
     }
 
-    Box(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize()) {
+    override fun onShow() {
+        reload()
+        handler.removeCallbacks(ticker)
+        handler.post(ticker)
+    }
+
+    override fun onHide() {
+        handler.removeCallbacks(ticker)
+    }
+
+    /** Rebuilds the header, subtitle and cards from the saved alarms. */
+    fun reload() {
+        val alarms = Store.alarms(host)
+        val selected = host.selectedAlarms
+        val selecting = selected.isNotEmpty()
+        header.removeAllViews()
+        val headerView = if (selecting) selectionHeader(alarms) else host.pageHeader("المنبه", { host.openSettings() })
+        header.addView(headerView, FrameLayout.LayoutParams(MATCH, WRAP))
+        list.removeAllViews()
+        alarms.forEach { a ->
+            list.addView(alarmCard(a, selecting, a.id in selected), host.llp(MATCH, WRAP, b = 12))
+        }
+        plus.visibility = if (selecting) View.GONE else View.VISIBLE
+        refreshSubtitle()
+    }
+
+    private fun refreshSubtitle() {
+        val now = ZonedDateTime.now()
+        val soonest = Store.alarms(host).filter { it.enabled }
+            .map { Scheduler.effectiveTrigger(host, it, now) }
+            .minByOrNull { it.toInstant() }
+        subtitle.text = if (soonest != null) {
+            "التنبيه بعد ${Fmt.hoursMinutes(AlarmMath.wholeMinutesUntil(now, soonest))}"
+        } else {
+            "لا يوجد منبه مفعل"
+        }
+    }
+
+    private fun selectionHeader(alarms: List<Alarm>): View = host.hStack().apply {
+        setPaddingRelative(host.dp(12), host.dp(8), host.dp(12), 0)
+        addView(host.iconButton("close", Ink, "إلغاء التحديد") { host.setSelection(emptySet()) })
+        addView(host.label("${host.selectedAlarms.size} محدد", 22f, Ink), host.llp(0, WRAP, weight = 1f, l = 8))
+        addView(host.label("تحديد الكل", 16f, BlueText).apply {
+            setPadding(host.dp(12), host.dp(14), host.dp(12), host.dp(14))
+            onTap { host.setSelection(alarms.map { it.id }.toSet()) }
+        })
+    }
+
+    private fun alarmCard(a: Alarm, selecting: Boolean, selected: Boolean): View = host.hStack().apply {
+        background = host.roundedDp(CardBg, 18).apply {
+            if (selected) setStroke(host.dp(2), Blue)
+        }
+        clipToOutline = true
+        setPaddingRelative(host.dp(20), host.dp(16), host.dp(20), host.dp(16))
+        onTap {
             if (selecting) {
-                SelectionHeader(
-                    count = selected.size,
-                    onClose = { onSelectedChange(emptySet()) },
-                    onSelectAll = { onSelectedChange(alarms.map { it.id }.toSet()) }
-                )
+                val ids = host.selectedAlarms
+                host.setSelection(if (selected) ids - a.id else ids + a.id)
             } else {
-                Header("المنبه", onMenu) {}
-            }
-            Text(
-                text = subtitle,
-                modifier = Modifier.fillMaxWidth().padding(top = 36.dp, bottom = 28.dp),
-                fontSize = 22.sp,
-                textAlign = TextAlign.Center,
-                color = Ink
-            )
-            LazyColumn(
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 120.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                items(alarms, key = { it.id }) { a ->
-                    AlarmCard(
-                        alarm = a,
-                        selecting = selecting,
-                        selected = a.id in selected,
-                        onToggle = {
-                            val updated = a.copy(enabled = !a.enabled)
-                            Store.upsertAlarm(ctx, updated)
-                            Scheduler.schedule(ctx, updated)
-                            alarms = Store.alarms(ctx)
-                        },
-                        onClick = {
-                            if (selecting) {
-                                onSelectedChange(if (a.id in selected) selected - a.id else selected + a.id)
-                            } else {
-                                sheetFor = a
-                                sheetOpen = true
-                            }
-                        },
-                        onLongClick = { onSelectedChange(selected + a.id) }
-                    )
-                }
+                openSheet(a)
             }
         }
-        if (!selecting) RoundButton(
-            onClick = {
-                sheetFor = null
-                sheetOpen = true
-            },
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(horizontal = 24.dp, vertical = 16.dp)
-                .semantics { contentDescription = "إضافة منبه" }
-        ) {
-            Glyph("plus", Blue, Modifier.size(26.dp))
+        setOnLongClickListener {
+            host.setSelection(host.selectedAlarms + a.id)
+            true
         }
-        // Accessibility label used by the screenshot script.
+        if (selecting) addView(selectionCircle(selected), host.llp(26, 26, l = 14))
+        val sub = listOf(a.label, AlarmMath.repeatLabel(a.daysMask)).filter { it.isNotEmpty() }.joinToString(" · ")
+        addView(host.vStack().apply {
+            addView(host.label("${Fmt.two(a.hour)}:${Fmt.two(a.minute)}", 46f, if (a.enabled) Ink else Faint),
+                host.llp(MATCH, WRAP))
+            addView(host.label(sub, 15f, Muted), host.llp(MATCH, WRAP))
+            Scheduler.skippedAhead(host, a)?.let { skipped ->
+                addView(host.label(host.getString(R.string.skipped_until, dayText(host, skipped)), 15f, Muted),
+                    host.llp(MATCH, WRAP))
+            }
+        }, host.llp(0, WRAP, weight = 1f))
+        if (!selecting) {
+            // Switching off a repeating alarm asks what to stop; the switch comes back on if the member cancels.
+            addView(SwitchView(host) { on ->
+                if (!on && a.daysMask != 0) host.showSheet(switchOffSheet(host, a)) else toggle(a, on)
+            }.apply { setState(a.enabled) },
+                host.llp(56, 48, gravity = Gravity.CENTER_VERTICAL))
+        }
     }
 
-    if (sheetOpen) {
-        AlarmSheet(
-            editing = sheetFor,
-            onDismiss = {
-                sheetOpen = false
-                alarms = Store.alarms(ctx)
-            }
-        )
+    private fun selectionCircle(selected: Boolean): View = FrameLayout(host).apply {
+        background = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(if (selected) Blue else Color.TRANSPARENT)
+            setStroke(host.dp(2), if (selected) Blue else Faint)
+        }
+        if (selected) {
+            addView(host.glyph("check", Color.WHITE, 16).also { it.layoutParams = host.flp(16, 16, Gravity.CENTER) })
+        }
+    }
+
+    private fun toggle(a: Alarm, on: Boolean) {
+        val updated = a.copy(enabled = on)
+        Store.upsertAlarm(host, updated)
+        Scheduler.schedule(host, updated)
+        reload()
+    }
+
+    private fun openSheet(editing: Alarm?) {
+        host.showSheet(alarmSheet(host, editing))
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun AlarmCard(
-    alarm: Alarm,
-    selecting: Boolean,
-    selected: Boolean,
-    onToggle: () -> Unit,
-    onClick: () -> Unit,
-    onLongClick: () -> Unit
-) {
-    val timeColor = if (alarm.enabled) Ink else Faint
-    val sub = listOf(alarm.label, AlarmMath.repeatLabel(alarm.daysMask)).filter { it.isNotEmpty() }.joinToString(" · ")
-    val ring = if (selected) Modifier.border(2.dp, Blue, RoundedCornerShape(18.dp)) else Modifier
-    Card(Modifier.then(ring).combinedClickable(onClick = onClick, onLongClick = onLongClick)) {
-        Row(
-            Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            if (selecting) {
-                Box(
-                    Modifier.size(26.dp)
-                        .background(if (selected) Blue else Color.Transparent, CircleShape)
-                        .border(2.dp, if (selected) Blue else Faint, CircleShape),
-                    contentAlignment = Alignment.Center
-                ) {
-                    if (selected) Glyph("check", Color.White, Modifier.size(16.dp))
-                }
-                Spacer(Modifier.width(14.dp))
-            }
-            Column(Modifier.weight(1f)) {
-                Text(
-                    text = "${Fmt.two(alarm.hour)}:${Fmt.two(alarm.minute)}",
-                    fontSize = 46.sp,
-                    fontWeight = FontWeight.Normal,
-                    color = timeColor
-                )
-                Text(text = sub, fontSize = 15.sp, color = if (alarm.enabled) Muted else Faint)
-            }
-            if (!selecting) ClockSwitch(checked = alarm.enabled, onChange = { onToggle() })
-        }
+/** Locale for dates in the app's language, with Latin digits as elsewhere in the app. */
+private fun dateLocale(ctx: Context): Locale =
+    Locale.Builder().setLocale(ctx.resources.configuration.locales[0]).setUnicodeLocaleKeyword("nu", "latn").build()
+
+/** "22 December" in the app's language. */
+private fun dayText(ctx: Context, t: ZonedDateTime): String =
+    DateTimeFormatter.ofPattern("d MMMM", dateLocale(ctx)).format(t)
+
+private val CancelBg: Int get() = if (Theme.dark) 0xFF3A3A3C.toInt() else 0xFFE9E9EB.toInt()
+
+/**
+ * Shown when a repeating, enabled alarm is switched off. Skip only the next ring, stop the whole
+ * repeat, or cancel (the list then shows the switch on again, as the sheet is closed).
+ */
+private fun switchOffSheet(host: MainActivity, alarm: Alarm): View {
+    val locale = dateLocale(host)
+    val next = Scheduler.effectiveTrigger(host, alarm)
+    val once = host.getString(
+        R.string.skip_once, dayText(host, next), next.dayOfWeek.getDisplayName(TextStyle.FULL, locale)
+    )
+
+    val options = host.card().apply {
+        addView(switchOffOption(host, once) {
+            Scheduler.skipNext(host, alarm.id)
+            host.hideSheet()
+            host.refreshAlarms()
+        })
+        addView(host.thinDivider(), host.llp(MATCH, 1))
+        addView(switchOffOption(host, host.getString(R.string.stop_repeating)) {
+            val off = alarm.copy(enabled = false)
+            Store.upsertAlarm(host, off)
+            Scheduler.schedule(host, off)
+            host.hideSheet()
+            host.refreshAlarms()
+        })
     }
-}
-
-@Composable
-private fun SelectionHeader(count: Int, onClose: () -> Unit, onSelectAll: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().statusBarsPadding().padding(start = 12.dp, end = 12.dp, top = 8.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        IconAction("close", onClose, "إلغاء التحديد")
-        Text(
-            text = "$count محدد",
-            modifier = Modifier.weight(1f).padding(start = 8.dp),
-            fontSize = 22.sp,
-            color = Ink
-        )
-        TextButton(onClick = onSelectAll) { Text("تحديد الكل", color = Blue, fontSize = 16.sp) }
-    }
-}
-
-/** Bottom bar shown in place of the navigation bar while alarms are selected. */
-@Composable
-fun DeleteBar(onDelete: () -> Unit) {
-    Column {
-        Box(Modifier.fillMaxWidth().height(1.dp).background(Divider))
-        Box(
-            Modifier.fillMaxWidth().background(Page).navigationBarsPadding().padding(vertical = 10.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Column(
-                Modifier.clickable(onClick = onDelete).padding(horizontal = 24.dp, vertical = 4.dp)
-                    .semantics { contentDescription = "حذف" },
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Glyph("trash", Color(0xFFD9534F), Modifier.size(26.dp))
-                Text("حذف", fontSize = 13.sp, color = Color(0xFFD9534F), fontWeight = FontWeight.Medium)
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun AlarmSheet(editing: Alarm?, onDismiss: () -> Unit) {
-    val ctx = LocalContext.current
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val start = remember { java.time.LocalTime.now() }
-    var hour by remember { mutableIntStateOf(editing?.hour ?: start.hour) }
-    var minute by remember { mutableIntStateOf(editing?.minute ?: start.minute) }
-    var days by remember { mutableIntStateOf(editing?.daysMask ?: 0) }
-    var ringtone by remember { mutableStateOf(editing?.ringtone ?: "") }
-    var vibrate by remember { mutableStateOf(editing?.vibrate ?: true) }
-    var deleteAfter by remember { mutableStateOf(editing?.deleteAfterRing ?: false) }
-    var label by remember { mutableStateOf(editing?.label ?: "") }
-    var repeatDialog by remember { mutableStateOf(false) }
-    var deleteDialog by remember { mutableStateOf(false) }
-
-    val ringLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
-        if (res.resultCode == Activity.RESULT_OK) {
-            @Suppress("DEPRECATION")
-            val uri = res.data?.getParcelableExtra<Uri>(RingtoneManager.EXTRA_RINGTONE_PICKED_URI)
-            ringtone = uri?.toString() ?: ""
+    val cancel = host.label(host.getString(R.string.cancel), 17f, Ink).apply {
+        gravity = Gravity.CENTER
+        textAlignment = View.TEXT_ALIGNMENT_CENTER
+        minimumHeight = host.dp(56)
+        setPadding(host.dp(16), host.dp(16), host.dp(16), host.dp(16))
+        background = host.roundedDp(CancelBg, 14)
+        onTap {
+            host.hideSheet()
+            host.refreshAlarms()
         }
     }
 
-    val ringName = remember(ringtone) {
-        if (ringtone.isEmpty()) "النغمة الافتراضية"
-        else try {
-            RingtoneManager.getRingtone(ctx, Uri.parse(ringtone))?.getTitle(ctx) ?: "نغمة مخصصة"
+    return host.vStack().apply {
+        setPadding(host.dp(16), host.dp(12), host.dp(16), host.dp(24))
+        addView(host.centred(host.getString(R.string.switch_off_title), 14f, Muted), host.llp(MATCH, WRAP, b = 12))
+        addView(options, host.llp(MATCH, WRAP))
+        addView(cancel, host.llp(MATCH, WRAP, t = 12))
+    }
+}
+
+private fun switchOffOption(ctx: Context, text: String, onClick: () -> Unit): View = ctx.label(text, 17f, Ink).apply {
+    gravity = Gravity.CENTER
+    textAlignment = View.TEXT_ALIGNMENT_CENTER
+    minimumHeight = ctx.dp(56)
+    setPadding(ctx.dp(16), ctx.dp(16), ctx.dp(16), ctx.dp(16))
+    onTap(onClick)
+}
+
+/** Add or edit sheet. Shown over the list. */
+private fun alarmSheet(host: MainActivity, editing: Alarm?): View {
+    val start = LocalTime.now()
+    var hour = editing?.hour ?: start.hour
+    var minute = editing?.minute ?: start.minute
+    var days = editing?.daysMask ?: 0
+    var ringtone = editing?.ringtone ?: ""
+    var vibrate = editing?.vibrate ?: true
+    var deleteAfter = editing?.deleteAfterRing ?: false
+
+    val nextLabel = host.centred("", 14f, Muted)
+    fun updateNext() {
+        val now = ZonedDateTime.now()
+        val next = AlarmMath.nextTrigger(hour, minute, days, now)
+        nextLabel.text = "التنبيه بعد ${Fmt.hoursMinutes(AlarmMath.wholeMinutesUntil(now, next))}"
+    }
+    updateNext()
+
+    fun ringName(): String = if (ringtone.isEmpty()) {
+        "النغمة الافتراضية"
+    } else {
+        try {
+            RingtoneManager.getRingtone(host, Uri.parse(ringtone))?.getTitle(host) ?: "نغمة مخصصة"
         } catch (e: Exception) {
             "نغمة مخصصة"
         }
     }
+    val ringValue = host.label(ringName(), 15f, Muted).apply { setSingleLine(true) }
+    val repeatValue = host.label(AlarmMath.repeatLabel(days), 15f, Muted).apply { setSingleLine(true) }
 
-    val nextText = remember(hour, minute, days) {
-        val next = AlarmMath.nextTrigger(hour, minute, days, ZonedDateTime.now())
-        "التنبيه بعد ${Fmt.hoursMinutes(AlarmMath.wholeMinutesUntil(ZonedDateTime.now(), next))}"
+    val labelField = EditText(host).apply {
+        setText(editing?.label ?: "")
+        hint = "ادخل الوصف"
+        setHintTextColor(Muted)
+        setTextColor(Ink)
+        textSize = 17f
+        setSingleLine(true)
+        background = null
+        textAlignment = View.TEXT_ALIGNMENT_VIEW_START
     }
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = Page
-    ) {
-        Column(
-            Modifier.fillMaxWidth().padding(bottom = 24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            // RTL row: close sits on the right, save (check) on the left.
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                IconAction("close", onDismiss)
-                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        if (editing == null) "إضافة منبه" else "تعديل المنبه",
-                        fontSize = 22.sp, color = Ink
-                    )
-                    Text(nextText, fontSize = 14.sp, color = Muted)
-                }
-                IconAction("check", onClick = {
-                    val alarm = Alarm(
-                        id = editing?.id ?: Store.newAlarmId(ctx),
-                        hour = hour,
-                        minute = minute,
-                        // Editing keeps the alarm's on/off state; only a new alarm starts on.
-                        enabled = editing?.enabled ?: true,
-                        daysMask = days,
-                        ringtone = ringtone.ifEmpty { null },
-                        vibrate = vibrate,
-                        deleteAfterRing = deleteAfter,
-                        label = label.trim()
-                    )
-                    Store.upsertAlarm(ctx, alarm)
-                    Scheduler.schedule(ctx, alarm)
-                    onDismiss()
-                })
-            }
+    val close = host.iconButton("close", Ink, "إغلاق") { host.hideSheet() }
+    val save = host.iconButton("check", Ink, "حفظ") {
+        val alarm = Alarm(
+            id = editing?.id ?: Store.newAlarmId(host),
+            hour = hour,
+            minute = minute,
+            // Editing keeps the alarm's on/off state; only a new alarm starts on.
+            enabled = editing?.enabled ?: true,
+            daysMask = days,
+            ringtone = ringtone.ifEmpty { null },
+            vibrate = vibrate,
+            deleteAfterRing = deleteAfter,
+            label = labelField.text.toString().trim()
+        )
+        Store.upsertAlarm(host, alarm)
+        Scheduler.schedule(host, alarm)
+        host.hideSheet()
+        host.refreshAlarms()
+    }
+    val titleRow = host.hStack().apply {
+        setPaddingRelative(host.dp(12), host.dp(8), host.dp(12), host.dp(8))
+        // Right-to-left row: close sits on the right, save (check) on the left.
+        addView(close)
+        addView(host.vStack().apply {
+            gravity = Gravity.CENTER_HORIZONTAL
+            addView(host.centred(if (editing == null) "إضافة منبه" else "تعديل المنبه", 22f, Ink))
+            addView(nextLabel)
+        }, host.llp(0, WRAP, weight = 1f))
+        addView(save)
+    }
 
-            Row(
-                Modifier.padding(top = 8.dp),
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.Top
-            ) {
-                // RTL row: minutes first (right), hours second (left), as in the design.
-                Column(Modifier.width(110.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("دق", fontSize = 14.sp, color = Muted)
-                    WheelPicker(
-                        items = (0..59).map { Fmt.two(it) },
-                        selected = minute,
-                        onSelected = { minute = it },
-                        modifier = Modifier.width(110.dp)
-                    )
-                }
-                Spacer(Modifier.width(24.dp))
-                Column(Modifier.width(110.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("س", fontSize = 14.sp, color = Muted)
-                    WheelPicker(
-                        items = (0..23).map { Fmt.two(it) },
-                        selected = hour,
-                        onSelected = { hour = it },
-                        modifier = Modifier.width(110.dp)
-                    )
-                }
-            }
+    // Minutes sit on the right, hours on the left, as in the design.
+    val wheels = host.hStack().apply {
+        gravity = Gravity.CENTER
+        addView(host.vStack().apply {
+            gravity = Gravity.CENTER_HORIZONTAL
+            addView(host.centred("دق", 14f, Muted))
+            addView(host.wheel((0..59).map { Fmt.two(it) }, minute, 110) {
+                minute = it
+                updateNext()
+            })
+        }, host.llp(110, WRAP))
+        addView(host.vStack().apply {
+            gravity = Gravity.CENTER_HORIZONTAL
+            addView(host.centred("س", 14f, Muted))
+            addView(host.wheel((0..23).map { Fmt.two(it) }, hour, 110) {
+                hour = it
+                updateNext()
+            })
+        }, host.llp(110, WRAP, r = 24))
+    }
 
-            Spacer(Modifier.height(12.dp))
-            Card(Modifier.padding(horizontal = 16.dp)) {
-                Column {
-                    SheetRow("نغمة الرنين", ringName) {
-                        val intent = Intent(RingtoneManager.ACTION_RINGTONE_PICKER)
-                            .putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, RingtoneManager.TYPE_ALARM)
-                            .putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, true)
-                            .putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, false)
-                            .putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE, "نغمة الرنين")
-                        if (ringtone.isNotEmpty()) {
-                            intent.putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, Uri.parse(ringtone))
-                        }
-                        ringLauncher.launch(intent)
-                    }
-                    SheetRow("تكرار", AlarmMath.repeatLabel(days)) { repeatDialog = true }
-                    SwitchRow("الاهتزاز عند رنين المنبه", vibrate) { vibrate = it }
-                    SwitchRow("الحذف بعدما رن المنبه", deleteAfter) { deleteAfter = it }
-                }
-            }
-            Spacer(Modifier.height(12.dp))
-            Card(Modifier.padding(horizontal = 16.dp)) {
-                Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("تسمية", fontSize = 17.sp, color = Ink)
-                    Spacer(Modifier.width(12.dp))
-                    TextField(
-                        value = label,
-                        onValueChange = { label = it },
-                        modifier = Modifier.weight(1f),
-                        singleLine = true,
-                        placeholder = { Text("ادخل الوصف", color = Faint) },
-                        textStyle = androidx.compose.ui.text.TextStyle(fontSize = 17.sp, textAlign = TextAlign.Start),
-                        colors = TextFieldDefaults.colors(
-                            focusedContainerColor = Color.Transparent,
-                            unfocusedContainerColor = Color.Transparent,
-                            focusedIndicatorColor = Color.Transparent,
-                            unfocusedIndicatorColor = Color.Transparent
-                        )
-                    )
-                }
-            }
-            if (editing != null) {
-                TextButton(onClick = { deleteDialog = true }) {
-                    Text("حذف المنبه", color = Color(0xFFD9534F), fontSize = 16.sp)
-                }
-            }
+    val ringRow = sheetRow(host, "نغمة الرنين", ringValue) {
+        val intent = Intent(RingtoneManager.ACTION_RINGTONE_PICKER)
+            .putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, RingtoneManager.TYPE_ALARM)
+            .putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, true)
+            .putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, false)
+            .putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE, "نغمة الرنين")
+        if (ringtone.isNotEmpty()) {
+            intent.putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, Uri.parse(ringtone))
+        }
+        host.pickRingtone(intent) { picked ->
+            ringtone = picked
+            ringValue.text = ringName()
         }
     }
-
-    if (repeatDialog) {
-        RepeatDialog(
-            current = days,
-            onPick = { days = it; repeatDialog = false },
-            onDismiss = { repeatDialog = false }
-        )
-    }
-    if (deleteDialog && editing != null) {
-        AlertDialog(
-            onDismissRequest = { deleteDialog = false },
-            title = { Text("حذف المنبه؟") },
-            confirmButton = {
-                TextButton(onClick = {
-                    Scheduler.cancel(ctx, editing.id)
-                    Store.deleteAlarm(ctx, editing.id)
-                    deleteDialog = false
-                    onDismiss()
-                }) { Text("حذف", color = Color(0xFFD9534F)) }
-            },
-            dismissButton = { TextButton(onClick = { deleteDialog = false }) { Text("إلغاء") } }
-        )
-    }
-}
-
-@Composable
-private fun SheetRow(title: String, value: String, onClick: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 16.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(title, fontSize = 17.sp, color = Ink)
-        Spacer(Modifier.weight(1f))
-        Text(value, fontSize = 15.sp, color = Muted, maxLines = 1)
-        Spacer(Modifier.width(6.dp))
-        Glyph("chevron", Muted, Modifier.size(14.dp))
-    }
-}
-
-@Composable
-private fun SwitchRow(title: String, checked: Boolean, onChange: (Boolean) -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(title, fontSize = 17.sp, color = Ink)
-        Spacer(Modifier.weight(1f))
-        ClockSwitch(checked = checked, onChange = onChange)
-    }
-}
-
-@Composable
-private fun RepeatDialog(current: Int, onPick: (Int) -> Unit, onDismiss: () -> Unit) {
-    var mask by remember { mutableIntStateOf(current) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        confirmButton = { TextButton(onClick = { onPick(mask) }) { Text("تم") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("إلغاء") } },
-        title = { Text("تكرار") },
-        text = {
-            Column {
-                listOf("مرة" to 0, "يومياً" to AlarmMath.ALL_DAYS, "أيام العمل" to AlarmMath.WEEKDAYS).forEach { (name, v) ->
-                    Row(
-                        Modifier.fillMaxWidth().clickable { mask = v }.padding(vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(name, modifier = Modifier.weight(1f), fontSize = 16.sp)
-                        if (mask == v) Glyph("check", Blue, Modifier.size(18.dp))
-                    }
-                }
-                Text("أو اختر أياماً محددة", fontSize = 13.sp, color = Muted, modifier = Modifier.padding(vertical = 6.dp))
-                val days = listOf(
-                    java.time.DayOfWeek.SATURDAY, java.time.DayOfWeek.SUNDAY, java.time.DayOfWeek.MONDAY,
-                    java.time.DayOfWeek.TUESDAY, java.time.DayOfWeek.WEDNESDAY, java.time.DayOfWeek.THURSDAY,
-                    java.time.DayOfWeek.FRIDAY
-                )
-                days.forEach { d ->
-                    val bit = AlarmMath.dayBit(d)
-                    Row(
-                        Modifier.fillMaxWidth().clickable { mask = mask xor bit }.padding(vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(AlarmMath.dayNameAr(d), modifier = Modifier.weight(1f), fontSize = 16.sp)
-                        if ((mask and bit) != 0) Glyph("check", Blue, Modifier.size(18.dp))
-                    }
-                }
-            }
+    val repeatRow = sheetRow(host, "تكرار", repeatValue) {
+        showRepeatDialog(host, days) { picked ->
+            days = picked
+            repeatValue.text = AlarmMath.repeatLabel(days)
+            updateNext()
         }
-    )
+    }
+    val vibrateRow = switchRow(host, "الاهتزاز عند رنين المنبه", vibrate) { vibrate = it }
+    val deleteRow = switchRow(host, "الحذف بعدما رن المنبه", deleteAfter) { deleteAfter = it }
+    val labelRow = host.hStack().apply {
+        setPaddingRelative(host.dp(16), host.dp(8), host.dp(16), host.dp(8))
+        addView(host.label("تسمية", 17f, Ink))
+        addView(labelField, host.llp(0, WRAP, weight = 1f, l = 12))
+    }
+
+    return host.vStack().apply {
+        setPadding(0, 0, 0, host.dp(24))
+        addView(titleRow, host.llp(MATCH, WRAP))
+        addView(wheels, host.llp(MATCH, WRAP, t = 8))
+        addView(cardOf(host, 12, ringRow, repeatRow, vibrateRow, deleteRow))
+        addView(cardOf(host, 12, labelRow))
+        if (editing != null) {
+            addView(host.label("حذف المنبه", 16f, Red).apply {
+                gravity = Gravity.CENTER
+                setPadding(host.dp(16), host.dp(12), host.dp(16), host.dp(12))
+                onTap {
+                    confirm(host, "حذف المنبه؟", "حذف", danger = true) {
+                        Scheduler.cancel(host, editing.id)
+                        Store.deleteAlarm(host, editing.id)
+                        host.hideSheet()
+                        host.refreshAlarms()
+                    }
+                }
+            }, host.llp(WRAP, WRAP, gravity = Gravity.CENTER_HORIZONTAL, t = 8))
+        }
+    }
+}
+
+private fun cardOf(ctx: Context, topDp: Int, vararg rows: View): View = ctx.card().apply {
+    rows.forEach { addView(it) }
+    layoutParams = ctx.llp(MATCH, WRAP, t = topDp, l = 16, r = 16)
+}
+
+private fun sheetRow(ctx: Context, title: String, value: TextView, onClick: () -> Unit): View = ctx.hStack().apply {
+    setPaddingRelative(ctx.dp(16), ctx.dp(16), ctx.dp(16), ctx.dp(16))
+    onTap(onClick)
+    addView(ctx.label(title, 17f, Ink))
+    addView(View(ctx), ctx.llp(0, 0, weight = 1f))
+    addView(value, ctx.llp(WRAP, WRAP, l = 6))
+    addView(ctx.glyph("chevron", Muted, 14), ctx.llp(14, 14))
+}
+
+/** A setting with a switch. The whole row toggles it, not only the small switch. */
+private fun switchRow(ctx: Context, title: String, checked: Boolean, onChange: (Boolean) -> Unit): View {
+    val sw = SwitchView(ctx, onChange).apply { setState(checked) }
+    return ctx.hStack().apply {
+        setPaddingRelative(ctx.dp(16), ctx.dp(4), ctx.dp(16), ctx.dp(4))
+        onTap { sw.performClick() }
+        addView(ctx.label(title, 17f, Ink), ctx.llp(0, WRAP, weight = 1f))
+        addView(sw, ctx.llp(56, 48, gravity = Gravity.CENTER_VERTICAL))
+    }
+}
+
+/** Repeat picker: once, every day, weekdays, or chosen days. */
+private fun showRepeatDialog(ctx: Context, current: Int, onPick: (Int) -> Unit) {
+    var mask = current
+    val list = LinearLayout(ctx).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(ctx.dp(20), ctx.dp(8), ctx.dp(20), ctx.dp(8))
+    }
+    fun drawRows() {
+        list.removeAllViews()
+        listOf("مرة" to 0, "يومياً" to AlarmMath.ALL_DAYS, "أيام العمل" to AlarmMath.WEEKDAYS).forEach { (name, v) ->
+            list.addView(dayRow(ctx, name, mask == v) {
+                mask = v
+                drawRows()
+            })
+        }
+        list.addView(ctx.label("أو اختر أياماً محددة", 13f, Muted).apply {
+            setPadding(0, ctx.dp(10), 0, ctx.dp(6))
+        })
+        listOf(
+            DayOfWeek.SATURDAY, DayOfWeek.SUNDAY, DayOfWeek.MONDAY, DayOfWeek.TUESDAY,
+            DayOfWeek.WEDNESDAY, DayOfWeek.THURSDAY, DayOfWeek.FRIDAY
+        ).forEach { d ->
+            val bit = AlarmMath.dayBit(d)
+            list.addView(dayRow(ctx, AlarmMath.dayNameAr(d), (mask and bit) != 0) {
+                mask = mask xor bit
+                drawRows()
+            })
+        }
+    }
+    drawRows()
+    AlertDialog.Builder(ctx)
+        .setTitle("تكرار")
+        .setView(list)
+        .setPositiveButton("تم") { _, _ -> onPick(mask) }
+        .setNegativeButton("إلغاء", null)
+        .show()
+}
+
+private fun dayRow(ctx: Context, name: String, checked: Boolean, onClick: () -> Unit): View = ctx.hStack().apply {
+    setPadding(0, ctx.dp(14), 0, ctx.dp(14))
+    onTap(onClick)
+    addView(ctx.label(name, 16f, Ink), ctx.llp(0, WRAP, weight = 1f))
+    val mark: View = if (checked) ctx.glyph("check", Blue, 18) else View(ctx)
+    addView(mark, ctx.llp(18, 18))
 }
