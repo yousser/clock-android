@@ -11,6 +11,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
+import android.view.Gravity
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.LinearLayout
@@ -294,7 +295,7 @@ private fun LinearLayout.switchRow(title: String, subtitle: String?, checked: Bo
     with(context) {
         val row = hStack().apply { setPaddingRelative(0, dp(12), 0, dp(12)) }
         row.addView(text, llp(0, WRAP, weight = 1f, r = 12))
-        row.addView(sw, llp(56, 32))
+        row.addView(sw, llp(56, 32, gravity = Gravity.CENTER_VERTICAL))
         addView(row, llp(MATCH, WRAP))
     }
 }

@@ -224,13 +224,14 @@ class MainActivity : Activity() {
             val item = vStack().apply {
                 gravity = Gravity.CENTER_HORIZONTAL
                 onTap { showTab(i) }
-                addView(glyph(icon, if (selected) Ink else Muted, 26, filled = selected))
+                addView(glyph(icon, if (selected) Ink else Muted, 26, filled = selected),
+                    llp(26, 26, gravity = Gravity.CENTER_HORIZONTAL))
                 addView(label(name, 12f, if (selected) Ink else Muted, bold = selected).apply {
                     maxLines = 1
                     textAlignment = View.TEXT_ALIGNMENT_CENTER
-                })
+                }, llp(WRAP, WRAP, gravity = Gravity.CENTER_HORIZONTAL, t = 2))
             }
-            row.addView(item, llp(0, WRAP, weight = 1f, gravity = Gravity.CENTER_HORIZONTAL))
+            row.addView(item, llp(0, WRAP, weight = 1f, gravity = Gravity.CENTER_VERTICAL))
         }
     }
 

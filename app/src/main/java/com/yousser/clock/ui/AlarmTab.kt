@@ -58,9 +58,11 @@ class AlarmPage(private val host: MainActivity) : Screen {
         // Scroll view sits under the header; the page itself is the full screen.
         plus.contentDescription = "إضافة منبه"
         plus.addView(host.glyph("plus", Blue, 26).also { it.layoutParams = host.flp(26, 26, Gravity.CENTER) })
+        plus.elevation = host.dpF(8f)
         return FrameLayout(host).apply {
             addView(content, FrameLayout.LayoutParams(MATCH, MATCH))
-            addView(plus, host.flp(64, 64, Gravity.BOTTOM or Gravity.END, r = 24, b = 16))
+            // The button sits on the start (left in RTL) edge, so its margin goes on the left.
+            addView(plus, host.flp(64, 64, Gravity.BOTTOM or Gravity.END, l = 24, b = 16))
         }
     }
 
@@ -138,7 +140,8 @@ class AlarmPage(private val host: MainActivity) : Screen {
             addView(host.label(sub, 15f, if (a.enabled) Muted else Faint), host.llp(MATCH, WRAP))
         }, host.llp(0, WRAP, weight = 1f))
         if (!selecting) {
-            addView(SwitchView(host) { on -> toggle(a, on) }.apply { setState(a.enabled) }, host.llp(56, 32))
+            addView(SwitchView(host) { on -> toggle(a, on) }.apply { setState(a.enabled) },
+                host.llp(56, 32, gravity = Gravity.CENTER_VERTICAL))
         }
     }
 
@@ -329,7 +332,7 @@ private fun switchRow(ctx: Context, title: String, checked: Boolean, onChange: (
         setPaddingRelative(ctx.dp(16), ctx.dp(14), ctx.dp(16), ctx.dp(14))
         addView(ctx.label(title, 17f, Ink))
         addView(View(ctx), ctx.llp(0, 0, weight = 1f))
-        addView(SwitchView(ctx, onChange).apply { setState(checked) }, ctx.llp(56, 32))
+        addView(SwitchView(ctx, onChange).apply { setState(checked) }, ctx.llp(56, 32, gravity = Gravity.CENTER_VERTICAL))
     }
 
 /** Repeat picker: once, every day, weekdays, or chosen days. */

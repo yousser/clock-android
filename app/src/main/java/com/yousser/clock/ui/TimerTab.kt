@@ -170,7 +170,7 @@ class TimerPage(private val host: MainActivity) : Screen {
                 val row = host.hStack()
                 rowItems.forEach { ms ->
                     val chip = host.centred(Fmt.hms(ms / 1000), 17f, Ink)
-                    chip.onTap { pick(ms) }
+                    chip.onTapRounded(22) { pick(ms) }
                     styleChip(chip, ms == chosen)
                     chips.add(ms to chip)
                     row.addView(chip, host.llp(0, 44, weight = 1f, l = 5, r = 5))

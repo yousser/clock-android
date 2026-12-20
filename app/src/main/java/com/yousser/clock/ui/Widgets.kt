@@ -1,10 +1,13 @@
 package com.yousser.clock.ui
 
 import android.content.Context
+import android.content.res.ColorStateList
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
@@ -83,7 +86,8 @@ fun Context.llp(
         if (h < 0) h else dp(h),
         weight
     )
-    p.gravity = gravity
+    // Without a gravity the parent's gravity applies (centring in a centred row). Setting 0 would pin the child to the start edge.
+    if (gravity != Gravity.NO_GRAVITY) p.gravity = gravity
     p.setMargins(dp(l), dp(t), dp(r), dp(b))
     return p
 }
@@ -100,9 +104,9 @@ fun Context.flp(
 ): FrameLayout.LayoutParams {
     val p = FrameLayout.LayoutParams(
         if (w < 0) w else dp(w),
-        if (h < 0) h else dp(h),
-        gravity
+        if (h < 0) h else dp(h)
     )
+    if (gravity != Gravity.NO_GRAVITY) p.gravity = gravity
     p.setMargins(dp(l), dp(t), dp(r), dp(b))
     return p
 }
@@ -115,6 +119,14 @@ fun View.onTap(onClick: () -> Unit) {
     if (context.theme.resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, tv, true)) {
         foreground = context.getDrawable(tv.resourceId)
     }
+}
+
+/** Press feedback for a round or pill button: a ripple clipped to a rounded shape of [radiusDp] (half the height for a circle). */
+fun View.onTapRounded(radiusDp: Int, onClick: () -> Unit) {
+    setOnClickListener { onClick() }
+    isClickable = true
+    val tint = ColorStateList.valueOf(if (Theme.dark) 0x40FFFFFF.toInt() else 0x40000000.toInt())
+    foreground = RippleDrawable(tint, null, rounded(Color.WHITE, context.dpF(radiusDp.toFloat())))
 }
 
 fun Context.vStack(): LinearLayout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -295,7 +307,7 @@ fun Context.iconButton(kind: String, color: Int, description: String, onClick: (
     box.layoutParams = llp(48, 48)
     box.addView(glyph(kind, color, 22).also { it.layoutParams = flp(22, 22, Gravity.CENTER) })
     box.contentDescription = description
-    box.onTap(onClick)
+    box.onTapRounded(24, onClick)
     return box
 }
 
@@ -303,12 +315,12 @@ fun Context.iconButton(kind: String, color: Int, description: String, onClick: (
 fun Context.pillButton(onClick: () -> Unit): FrameLayout = FrameLayout(this).apply {
     background = roundedDp(CardBg, 50)
     layoutParams = llp(176, 64)
-    onTap(onClick)
+    onTapRounded(32, onClick)
 }
 
 /** Small round white button (lap, reset, add). */
 fun Context.roundButton(onClick: () -> Unit): FrameLayout = FrameLayout(this).apply {
     background = roundedDp(CardBg, 50)
     layoutParams = llp(64, 64)
-    onTap(onClick)
+    onTapRounded(32, onClick)
 }
