@@ -52,6 +52,12 @@ object Scheduler {
     fun nextTrigger(alarm: Alarm, now: ZonedDateTime = ZonedDateTime.now()): ZonedDateTime =
         AlarmMath.nextTrigger(alarm.hour, alarm.minute, alarm.daysMask, now)
 
+    /** The next ring of the alarm, passing over the occurrences the member skipped. */
+    fun effectiveTrigger(ctx: Context, alarm: Alarm, now: ZonedDateTime = ZonedDateTime.now()): ZonedDateTime =
+        AlarmMath.effectiveNextTrigger(
+            alarm.hour, alarm.minute, alarm.daysMask, now, Store.skippedTriggers(ctx, alarm.id)
+        )
+
     private fun preRingIntent(ctx: Context, id: Int, triggerMs: Long): PendingIntent {
         val intent = Intent(ctx, AlarmReceiver::class.java)
             .setAction(Upcoming.ACTION_PRE_RING)
@@ -65,15 +71,13 @@ object Scheduler {
     fun schedule(ctx: Context, alarm: Alarm) {
         cancelPreRing(ctx, alarm.id)
         if (!alarm.enabled) {
+            // A switched-off alarm has no skipped occurrences left to pass over.
+            Store.clearSkippedTriggers(ctx, alarm.id)
             cancel(ctx, alarm.id)
             return
         }
-        var trigger = nextTrigger(alarm)
         // A skipped occurrence is passed over: the next one after it rings instead.
-        if (AlarmMath.isSkipped(Store.skippedTrigger(ctx, alarm.id), trigger.toInstant().toEpochMilli())) {
-            trigger = nextTrigger(alarm, trigger.plusMinutes(1))
-        }
-        val at = trigger.toInstant().toEpochMilli()
+        val at = effectiveTrigger(ctx, alarm).toInstant().toEpochMilli()
         alarmManager(ctx).setAlarmClock(
             AlarmManager.AlarmClockInfo(at, showIntent(ctx)),
             fireIntent(ctx, alarm.id, snooze = false)
@@ -112,18 +116,37 @@ object Scheduler {
             Store.upsertAlarm(ctx, alarm.copy(enabled = false))
             cancel(ctx, id)
         } else {
-            Store.setSkippedTrigger(ctx, id, triggerMs)
+            Store.addSkippedTrigger(ctx, id, triggerMs, System.currentTimeMillis())
             schedule(ctx, alarm)
         }
+    }
+
+    /**
+     * The switch-off sheet's "only this time" choice: a repeating alarm stays on and passes over
+     * its next occurrence. The alarm's schedule then resumes at the occurrence after it.
+     */
+    fun skipNext(ctx: Context, id: Int) {
+        val alarm = Store.alarm(ctx, id) ?: return
+        if (!alarm.enabled || alarm.daysMask == 0) return
+        val trigger = effectiveTrigger(ctx, alarm).toInstant().toEpochMilli()
+        Store.addSkippedTrigger(ctx, id, trigger, System.currentTimeMillis())
+        schedule(ctx, alarm)
+    }
+
+    /** The next ring of the first occurrence the member skipped and that is still ahead, or null. */
+    fun skippedAhead(ctx: Context, alarm: Alarm, now: ZonedDateTime = ZonedDateTime.now()): ZonedDateTime? {
+        val nowMs = now.toInstant().toEpochMilli()
+        val ahead = Store.skippedTriggers(ctx, alarm.id).filter { it > nowMs }.minOrNull() ?: return null
+        return java.time.Instant.ofEpochMilli(ahead).atZone(now.zone)
     }
 
     fun rescheduleAll(ctx: Context) {
         Store.alarms(ctx).forEach { schedule(ctx, it) }
     }
 
-    /** The soonest enabled alarm, as epoch millis, or null when none is enabled. */
+    /** The soonest enabled alarm's next ring, or null when none is enabled. */
     fun soonestAlarm(ctx: Context): ZonedDateTime? =
-        Store.alarms(ctx).filter { it.enabled }.map { nextTrigger(it) }.minOrNull()
+        Store.alarms(ctx).filter { it.enabled }.map { effectiveTrigger(ctx, it) }.minOrNull()
 
     fun snooze(ctx: Context, id: Int, minutes: Int) {
         Upcoming.cancel(ctx, id)

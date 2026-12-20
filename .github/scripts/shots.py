@@ -19,6 +19,9 @@ TABS = [
     ("4-timer", "المؤقت"),
 ]
 SEED_ALARM = "منبه تجريبي 1"
+# The second seeded alarm repeats on weekdays; it is switched on first so that switching it off shows the sheet.
+SEED_REPEAT_ALARM = "منبه تجريبي 2"
+SEED_REPEAT_TIME = "07:15"
 
 
 def adb(*args):
@@ -77,6 +80,32 @@ def seed_alarm_node():
     if node is None:
         raise SystemExit("seed alarm not shown")
     return node
+
+
+def rect(node):
+    m = re.match(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", node.get("bounds"))
+    return tuple(map(int, m.groups()))
+
+
+def density():
+    """Screen density from the device, as dpi / 160."""
+    out = subprocess.run(["adb", "shell", "wm", "density"], capture_output=True, text=True).stdout
+    numbers = re.findall(r"\d+", out)  # the override, when set, is printed last
+    return int(numbers[-1]) / 160 if numbers else 2.625
+
+
+def tap_seed_switch():
+    """The switch of the seeded repeating alarm, on the left edge of its card (RTL), at the card's vertical centre."""
+    root = dump_nodes()
+    time_node = find(root, text=SEED_REPEAT_TIME)
+    sub_node = find_containing(root, SEED_REPEAT_ALARM)
+    if time_node is None or sub_node is None:
+        raise SystemExit("seed repeating alarm not shown")
+    top = rect(time_node)[1]
+    bottom = rect(sub_node)[3]
+    x = round(64 * density())  # 16dp card margin + 20dp padding + half of the 56dp switch
+    adb("shell", "input", "tap", str(x), str((top + bottom) // 2))
+    time.sleep(1.5)
 
 
 def tap_node(node):
@@ -202,6 +231,16 @@ def main(out_dir):
         leave_selection()
     step("multi-select", multi_select)
 
+    def switch_off_sheet(shot):
+        tap_text("المنبه")
+        tap_seed_switch()  # on: no sheet
+        tap_seed_switch()  # off: the choose sheet
+        time.sleep(1)
+        screenshot(os.path.join(out_dir, shot))
+        tap_text("إلغاء")  # cancel keeps the alarm on
+        time.sleep(1.5)
+    step("switch-off-sheet", lambda: switch_off_sheet("17-switch-off-sheet.png"))
+
     def light_settings():
         open_settings()
         screenshot(os.path.join(out_dir, "7-settings.png"))
@@ -233,6 +272,8 @@ def main(out_dir):
         screenshot(os.path.join(out_dir, "10-dark-multi-select.png"))
         leave_selection()
     step("dark-multi-select", dark_multi_select)
+
+    step("dark-switch-off-sheet", lambda: switch_off_sheet("18-dark-switch-off-sheet.png"))
 
     def dark_settings():
         open_settings()

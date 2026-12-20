@@ -46,7 +46,7 @@ class AlarmReceiver : BroadcastReceiver() {
                 val id = intent.getIntExtra(Scheduler.EXTRA_ID, -1)
                 val trigger = intent.getLongExtra(Upcoming.EXTRA_TRIGGER, 0L)
                 val alarm = Store.alarm(context, id) ?: return
-                if (!alarm.enabled || Store.skippedTrigger(context, id) == trigger) return
+                if (!alarm.enabled || trigger in Store.skippedTriggers(context, id)) return
                 Upcoming.show(context, alarm, trigger)
             }
             Upcoming.ACTION_SKIP -> {

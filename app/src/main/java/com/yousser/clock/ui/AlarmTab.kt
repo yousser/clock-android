@@ -16,6 +16,7 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import com.yousser.clock.R
 import com.yousser.clock.alarm.AlarmMath
 import com.yousser.clock.alarm.Scheduler
 import com.yousser.clock.data.Alarm
@@ -24,6 +25,9 @@ import com.yousser.clock.util.Fmt
 import java.time.DayOfWeek
 import java.time.LocalTime
 import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
+import java.time.format.TextStyle
+import java.util.Locale
 
 /** The alarm list tab: subtitle, cards, multi-select, and the add button. */
 class AlarmPage(private val host: MainActivity) : Screen {
@@ -95,7 +99,7 @@ class AlarmPage(private val host: MainActivity) : Screen {
     private fun refreshSubtitle() {
         val now = ZonedDateTime.now()
         val soonest = Store.alarms(host).filter { it.enabled }
-            .map { Scheduler.nextTrigger(it, now) }
+            .map { Scheduler.effectiveTrigger(host, it, now) }
             .minByOrNull { it.toInstant() }
         subtitle.text = if (soonest != null) {
             "التنبيه بعد ${Fmt.hoursMinutes(AlarmMath.wholeMinutesUntil(now, soonest))}"
@@ -138,9 +142,16 @@ class AlarmPage(private val host: MainActivity) : Screen {
             addView(host.label("${Fmt.two(a.hour)}:${Fmt.two(a.minute)}", 46f, if (a.enabled) Ink else Faint),
                 host.llp(MATCH, WRAP))
             addView(host.label(sub, 15f, Muted), host.llp(MATCH, WRAP))
+            Scheduler.skippedAhead(host, a)?.let { skipped ->
+                addView(host.label(host.getString(R.string.skipped_until, dayText(host, skipped)), 15f, Muted),
+                    host.llp(MATCH, WRAP))
+            }
         }, host.llp(0, WRAP, weight = 1f))
         if (!selecting) {
-            addView(SwitchView(host) { on -> toggle(a, on) }.apply { setState(a.enabled) },
+            // Switching off a repeating alarm asks what to stop; the switch comes back on if the member cancels.
+            addView(SwitchView(host) { on ->
+                if (!on && a.daysMask != 0) host.showSheet(switchOffSheet(host, a)) else toggle(a, on)
+            }.apply { setState(a.enabled) },
                 host.llp(56, 48, gravity = Gravity.CENTER_VERTICAL))
         }
     }
@@ -166,6 +177,67 @@ class AlarmPage(private val host: MainActivity) : Screen {
     private fun openSheet(editing: Alarm?) {
         host.showSheet(alarmSheet(host, editing))
     }
+}
+
+/** Locale for dates in the app's language, with Latin digits as elsewhere in the app. */
+private fun dateLocale(ctx: Context): Locale =
+    Locale.Builder().setLocale(ctx.resources.configuration.locales[0]).setUnicodeLocaleKeyword("nu", "latn").build()
+
+/** "22 December" in the app's language. */
+private fun dayText(ctx: Context, t: ZonedDateTime): String =
+    DateTimeFormatter.ofPattern("d MMMM", dateLocale(ctx)).format(t)
+
+private val CancelBg: Int get() = if (Theme.dark) 0xFF3A3A3C.toInt() else 0xFFE9E9EB.toInt()
+
+/**
+ * Shown when a repeating, enabled alarm is switched off. Skip only the next ring, stop the whole
+ * repeat, or cancel (the list then shows the switch on again, as the sheet is closed).
+ */
+private fun switchOffSheet(host: MainActivity, alarm: Alarm): View {
+    val locale = dateLocale(host)
+    val next = Scheduler.effectiveTrigger(host, alarm)
+    val once = host.getString(
+        R.string.skip_once, dayText(host, next), next.dayOfWeek.getDisplayName(TextStyle.FULL, locale)
+    )
+
+    val options = host.card().apply {
+        addView(switchOffOption(host, once) {
+            Scheduler.skipNext(host, alarm.id)
+            host.hideSheet()
+            host.refreshAlarms()
+        })
+        addView(host.thinDivider(), host.llp(MATCH, 1))
+        addView(switchOffOption(host, host.getString(R.string.stop_repeating)) {
+            val off = alarm.copy(enabled = false)
+            Store.upsertAlarm(host, off)
+            Scheduler.schedule(host, off)
+            host.hideSheet()
+            host.refreshAlarms()
+        })
+    }
+    val cancel = host.label(host.getString(R.string.cancel), 17f, Ink).apply {
+        gravity = Gravity.CENTER
+        minimumHeight = host.dp(48)
+        background = host.roundedDp(CancelBg, 14)
+        onTap {
+            host.hideSheet()
+            host.refreshAlarms()
+        }
+    }
+
+    return host.vStack().apply {
+        setPadding(host.dp(16), host.dp(12), host.dp(16), host.dp(24))
+        addView(host.centred(host.getString(R.string.switch_off_title), 14f, Muted), host.llp(MATCH, WRAP, b = 12))
+        addView(options, host.llp(MATCH, WRAP))
+        addView(cancel, host.llp(MATCH, WRAP, t = 12))
+    }
+}
+
+private fun switchOffOption(ctx: Context, text: String, onClick: () -> Unit): View = ctx.label(text, 17f, Ink).apply {
+    gravity = Gravity.CENTER
+    minimumHeight = ctx.dp(48)
+    setPadding(ctx.dp(16), ctx.dp(12), ctx.dp(16), ctx.dp(12))
+    onTap(onClick)
 }
 
 /** Add or edit sheet. Shown over the list. */

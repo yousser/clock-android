@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">الساعة</string>
+    <string name="switch_off_title">Choose</string>
+    <string name="skip_once">Skip once on %1$s (%2$s)</string>
+    <string name="stop_repeating">Stop repeating this alarm</string>
+    <string name="cancel">Cancel</string>
+    <string name="skipped_until">Skipping %1$s</string>
+</resources>
