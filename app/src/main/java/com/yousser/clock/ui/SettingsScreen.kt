@@ -51,6 +51,7 @@ class SettingsPage(private val host: MainActivity) : Screen {
                 timerValue.text = ringtoneTitle(host, timerTone)
             }
         }
+        divider()
         volumeRow(Store.ringVolumePercent(host))
         dropdownRow(
             title = "صمت تلقائياً",
@@ -128,7 +129,7 @@ class HelpPage(private val host: MainActivity) : Screen {
     override val view: View = settingsPage(host, "البطارية والتنبيهات") {
         addView(
             host.label("لكي يرن المنبه في وقته حتى والتطبيق مغلق، تأكد من هذه الإعدادات.", 15f, Muted),
-            host.llp(MATCH, WRAP, b = 12)
+            host.llp(MATCH, WRAP, b = 16)
         )
         addView(cards, host.llp(MATCH, WRAP))
     }
@@ -223,8 +224,8 @@ class HelpPage(private val host: MainActivity) : Screen {
             setPadding(host.dp(16), host.dp(16), host.dp(16), host.dp(16))
         }
         box.addView(host.label(title, 18f, Ink, bold = true), host.llp(MATCH, WRAP))
-        box.addView(host.label(body, 14f, Muted), host.llp(MATCH, WRAP, t = 6))
-        box.addView(host.label(status, 14f, if (ok) BlueText else Red, bold = true), host.llp(MATCH, WRAP, t = 6))
+        box.addView(host.label(body, 14f, Muted), host.llp(MATCH, WRAP, t = 8))
+        box.addView(host.label(status, 14f, if (ok) BlueText else Red, bold = true), host.llp(MATCH, WRAP, t = 8))
         if (button != null) {
             box.addView(
                 host.label(button, 15f, BlueText, bold = true).apply {
@@ -232,10 +233,10 @@ class HelpPage(private val host: MainActivity) : Screen {
                     gravity = Gravity.CENTER_VERTICAL
                     onTap(onButton)
                 },
-                host.llp(WRAP, host.dp(48), t = 4)
+                host.llp(WRAP, 48, t = 8)
             )
         }
-        cards.addView(box, host.llp(MATCH, WRAP, b = 12))
+        cards.addView(box, host.llp(MATCH, WRAP, b = 16))
     }
 }
 
@@ -259,9 +260,18 @@ private fun settingsPage(host: MainActivity, title: String, build: LinearLayout.
     }
 }
 
+/** Settings row spacing: 12dp above and below, at least 56dp for a one-line row and 72dp for a row with a subtitle. */
+private const val ROW_MIN_ONE_LINE = 56
+private const val ROW_MIN_TWO_LINES = 72
+
+private fun View.rowFrame(minHeightDp: Int) {
+    minimumHeight = context.dp(minHeightDp)
+    setPaddingRelative(0, context.dp(12), 0, context.dp(12))
+}
+
 private fun LinearLayout.section(text: String) {
     with(context) {
-        addView(label(text, 14f, BlueText), llp(MATCH, WRAP, t = 16, b = 8))
+        addView(label(text, 14f, BlueText), llp(MATCH, WRAP, t = 24, b = 8))
     }
 }
 
@@ -275,7 +285,7 @@ private fun LinearLayout.divider() {
 private fun LinearLayout.link(title: String, value: TextView?, onClick: () -> Unit) {
     with(context) {
         val row = hStack().apply {
-            setPaddingRelative(0, dp(14), 0, dp(14))
+            rowFrame(ROW_MIN_ONE_LINE)
             onTap(onClick)
         }
         row.addView(label(title, 17f, Ink), llp(0, WRAP, weight = 1f))
@@ -287,7 +297,7 @@ private fun LinearLayout.link(title: String, value: TextView?, onClick: () -> Un
 
 private fun Context.textColumn(title: String, subtitle: String?): LinearLayout = vStack().apply {
     addView(label(title, 17f, Ink), llp(MATCH, WRAP))
-    if (subtitle != null) addView(label(subtitle, 13f, Muted), llp(MATCH, WRAP, t = 2))
+    if (subtitle != null) addView(label(subtitle, 13f, Muted), llp(MATCH, WRAP, t = 4))
 }
 
 private fun LinearLayout.switchRow(title: String, subtitle: String?, checked: Boolean, onChange: (Boolean) -> Unit) {
@@ -296,7 +306,7 @@ private fun LinearLayout.switchRow(title: String, subtitle: String?, checked: Bo
     with(context) {
         // The whole row toggles, not only the text. The 48dp switch box sets the row height, so the row is a 48dp target.
         val row = hStack().apply {
-            setPaddingRelative(0, dp(4), 0, dp(4))
+            rowFrame(if (subtitle == null) ROW_MIN_ONE_LINE else ROW_MIN_TWO_LINES)
             onTap { sw.performClick() }
         }
         row.addView(textColumn(title, subtitle), llp(0, WRAP, weight = 1f, r = 12))
@@ -319,7 +329,7 @@ private fun <T> LinearLayout.dropdownRow(
         val value = label(text(selected), 15f, Muted)
         val row = hStack().apply {
             gravity = Gravity.CENTER_VERTICAL
-            setPaddingRelative(0, dp(4), 0, dp(4))
+            rowFrame(if (subtitle == null) ROW_MIN_ONE_LINE else ROW_MIN_TWO_LINES)
         }
         row.addView(textColumn(title, subtitle), llp(0, WRAP, weight = 1f, r = 12))
         // The choice box is 48dp tall so the whole value is an easy target.
@@ -350,7 +360,7 @@ private fun <T> LinearLayout.dropdownRow(
 /** Ring volume from 10 to 100 percent. Saves as the member moves it. */
 private fun LinearLayout.volumeRow(initial: Int) {
     with(context) {
-        addView(label("مستوى صوت نغمة الرنين", 17f, Ink), llp(MATCH, WRAP, t = 18))
+        addView(label("مستوى صوت نغمة الرنين", 17f, Ink), llp(MATCH, WRAP, t = 24))
     }
     val appContext = context
     val bar = SeekBar(context).apply {
@@ -369,7 +379,8 @@ private fun LinearLayout.volumeRow(initial: Int) {
         })
     }
     with(context) {
-        addView(bar, llp(MATCH, WRAP))
+        // 48dp tall slider, 4dp above and 16dp below: room before the next row.
+        addView(bar, llp(MATCH, 48, t = 4, b = 16))
     }
 }
 
