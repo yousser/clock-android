@@ -63,6 +63,14 @@ def find(root, text=None, desc=None):
     return max(hits, key=lambda n: center(n.get("bounds"))[1])
 
 
+def find_containing(root, fragment):
+    """Lowest node whose text contains the fragment (the alarm label is shown with its repeat text)."""
+    hits = [n for n in root.iter("node") if fragment in (n.get("text") or "")]
+    if not hits:
+        return None
+    return max(hits, key=lambda n: center(n.get("bounds"))[1])
+
+
 def tap_node(node):
     x, y = center(node.get("bounds"))
     adb("shell", "input", "tap", str(x), str(y))
@@ -125,7 +133,7 @@ def main(out_dir):
 
     def multi_select():
         tap_text("المنبه")
-        long_press_node(find(dump_nodes(), text=SEED_ALARM) or (_ for _ in ()).throw(SystemExit("seed alarm not shown")))
+        long_press_node(find_containing(dump_nodes(), SEED_ALARM) or (_ for _ in ()).throw(SystemExit("seed alarm not shown")))
         screenshot(os.path.join(out_dir, "6-multi-select.png"))
     step("multi-select", multi_select)
 
@@ -147,7 +155,7 @@ def main(out_dir):
     step("dark-alarm", dark_alarm)
 
     def dark_multi_select():
-        long_press_node(find(dump_nodes(), text=SEED_ALARM) or (_ for _ in ()).throw(SystemExit("seed alarm not shown")))
+        long_press_node(find_containing(dump_nodes(), SEED_ALARM) or (_ for _ in ()).throw(SystemExit("seed alarm not shown")))
         screenshot(os.path.join(out_dir, "10-dark-multi-select.png"))
     step("dark-multi-select", dark_multi_select)
 
