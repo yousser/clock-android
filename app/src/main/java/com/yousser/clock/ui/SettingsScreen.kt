@@ -257,23 +257,29 @@ private fun settingsPage(host: MainActivity, title: String, build: LinearLayout.
 }
 
 private fun LinearLayout.section(text: String) {
-    addView(label(text, 14f, Blue), llp(MATCH, WRAP, t = 16, b = 8))
+    with(context) {
+        addView(label(text, 14f, Blue), llp(MATCH, WRAP, t = 16, b = 8))
+    }
 }
 
 private fun LinearLayout.divider() {
-    addView(thinDivider(), llp(MATCH, 1))
+    with(context) {
+        addView(thinDivider(), llp(MATCH, 1))
+    }
 }
 
 /** A row that opens something; [value] is shown before the chevron. */
 private fun LinearLayout.link(title: String, value: TextView?, onClick: () -> Unit) {
-    val row = hStack().apply {
-        setPaddingRelative(0, dp(14), 0, dp(14))
-        onTap(onClick)
+    with(context) {
+        val row = hStack().apply {
+            setPaddingRelative(0, dp(14), 0, dp(14))
+            onTap(onClick)
+        }
+        row.addView(label(title, 17f, Ink), llp(0, WRAP, weight = 1f))
+        if (value != null) row.addView(value, llp(WRAP, WRAP, r = 8))
+        row.addView(glyph("chevron", Muted, 18), llp(18, 18))
+        addView(row, llp(MATCH, WRAP))
     }
-    row.addView(label(title, 17f, Ink), llp(0, WRAP, weight = 1f))
-    if (value != null) row.addView(value, llp(WRAP, WRAP, r = 8))
-    row.addView(glyph("chevron", Muted, 18), llp(18, 18))
-    addView(row, llp(MATCH, WRAP))
 }
 
 private fun Context.textColumn(title: String, subtitle: String?): LinearLayout = vStack().apply {
@@ -285,10 +291,12 @@ private fun LinearLayout.switchRow(title: String, subtitle: String?, checked: Bo
     val sw = SwitchView(context) { onChange(it) }
     sw.setState(checked)
     val text = context.textColumn(title, subtitle).apply { onTap { sw.performClick() } }
-    val row = hStack().apply { setPaddingRelative(0, dp(12), 0, dp(12)) }
-    row.addView(text, llp(0, WRAP, weight = 1f, r = 12))
-    row.addView(sw, llp(56, 32))
-    addView(row, llp(MATCH, WRAP))
+    with(context) {
+        val row = hStack().apply { setPaddingRelative(0, dp(12), 0, dp(12)) }
+        row.addView(text, llp(0, WRAP, weight = 1f, r = 12))
+        row.addView(sw, llp(56, 32))
+        addView(row, llp(MATCH, WRAP))
+    }
 }
 
 /** A value that opens a single-choice list in a dialog. Saves the choice straight away. */
@@ -301,34 +309,38 @@ private fun <T> LinearLayout.dropdownRow(
     onPick: (T) -> Unit
 ) {
     var current = selected
-    val value = label(text(selected), 15f, Muted)
-    val row = hStack().apply { setPaddingRelative(0, dp(12), 0, dp(12)) }
-    row.addView(context.textColumn(title, subtitle), llp(0, WRAP, weight = 1f, r = 12))
-    val choice = hStack().apply {
-        setPaddingRelative(dp(4), dp(6), dp(4), dp(6))
-        onTap {
-            val labels: Array<CharSequence> = options.map { text(it) as CharSequence }.toTypedArray()
-            AlertDialog.Builder(context)
-                .setTitle(title)
-                .setSingleChoiceItems(labels, options.indexOf(current)) { dialog, which ->
-                    dialog.dismiss()
-                    current = options[which]
-                    value.text = text(current)
-                    onPick(current)
-                }
-                .setNegativeButton("إلغاء", null)
-                .show()
+    with(context) {
+        val value = label(text(selected), 15f, Muted)
+        val row = hStack().apply { setPaddingRelative(0, dp(12), 0, dp(12)) }
+        row.addView(textColumn(title, subtitle), llp(0, WRAP, weight = 1f, r = 12))
+        val choice = hStack().apply {
+            setPaddingRelative(dp(4), dp(6), dp(4), dp(6))
+            onTap {
+                val labels: Array<CharSequence> = options.map { text(it) as CharSequence }.toTypedArray()
+                AlertDialog.Builder(this@with)
+                    .setTitle(title)
+                    .setSingleChoiceItems(labels, options.indexOf(current)) { dialog, which ->
+                        dialog.dismiss()
+                        current = options[which]
+                        value.text = text(current)
+                        onPick(current)
+                    }
+                    .setNegativeButton("إلغاء", null)
+                    .show()
+            }
+            addView(glyph("selector", Muted, 18), llp(18, 18, r = 4))
+            addView(value)
         }
-        addView(glyph("selector", Muted, 18), llp(18, 18, r = 4))
-        addView(value)
+        row.addView(choice, llp(WRAP, WRAP))
+        addView(row, llp(MATCH, WRAP))
     }
-    row.addView(choice, llp(WRAP, WRAP))
-    addView(row, llp(MATCH, WRAP))
 }
 
 /** Ring volume from 10 to 100 percent. Saves as the member moves it. */
 private fun LinearLayout.volumeRow(initial: Int) {
-    addView(label("مستوى صوت نغمة الرنين", 17f, Ink), llp(MATCH, WRAP, t = 18))
+    with(context) {
+        addView(label("مستوى صوت نغمة الرنين", 17f, Ink), llp(MATCH, WRAP, t = 18))
+    }
     val appContext = context
     val bar = SeekBar(context).apply {
         max = 90
@@ -345,7 +357,9 @@ private fun LinearLayout.volumeRow(initial: Int) {
             override fun onStopTrackingTouch(seekBar: SeekBar) {}
         })
     }
-    addView(bar, llp(MATCH, WRAP))
+    with(context) {
+        addView(bar, llp(MATCH, WRAP))
+    }
 }
 
 private fun volumeKeyLabel(action: String): String = when (action) {

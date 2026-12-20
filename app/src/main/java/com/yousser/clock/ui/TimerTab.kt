@@ -102,7 +102,7 @@ class TimerPage(private val host: MainActivity) : Screen {
     private fun buildRunning() {
         val column = host.vStack().apply {
             gravity = Gravity.CENTER
-            addView(display, host.llp(WRAP, WRAP))
+            addView(this@TimerPage.display, host.llp(WRAP, WRAP))
             addView(subtitle, host.llp(WRAP, WRAP, t = 8))
         }
         content.addView(column, host.llp(MATCH, MATCH))
