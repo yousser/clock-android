@@ -22,8 +22,18 @@ adb shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS || true
 adb logcat -c
 
 # Two switched-off alarms so the list, the multi-select bar and the settings have content.
-adb shell am instrument -w -e class com.yousser.clock.SeedTest "$PKG.test/androidx.test.runner.AndroidJUnitRunner" \
-  > "$OUT/seed.txt" 2>&1 || echo "seed step failed"
+# The debug build is debuggable, so the list is written straight into its preferences
+# (the app is stopped here, so it reads the file when it starts).
+cat > "$OUT/seed-prefs.xml" <<'XML'
+<?xml version='1.0' encoding='utf-8' standalone='yes' ?>
+<map>
+    <string name="alarms">[{"id":9201,"h":6,"m":30,"on":false,"days":0,"ring":"","vib":true,"del":false,"label":"منبه تجريبي 1"},{"id":9202,"h":7,"m":15,"on":false,"days":31,"ring":"","vib":true,"del":false,"label":"منبه تجريبي 2"}]</string>
+</map>
+XML
+adb shell am force-stop "$PKG" || true
+adb shell run-as "$PKG" mkdir -p shared_prefs || echo "seed: mkdir failed"
+adb shell "run-as $PKG sh -c 'cat > shared_prefs/clock_store.xml'" < "$OUT/seed-prefs.xml" || echo "seed step failed"
+adb shell run-as "$PKG" cat shared_prefs/clock_store.xml > "$OUT/seed-check.txt" 2>&1 || echo "seed check failed"
 
 adb shell am start -n "$PKG/.ui.MainActivity"
 sleep 4
