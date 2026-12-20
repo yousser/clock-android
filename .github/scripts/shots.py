@@ -138,6 +138,25 @@ def main(out_dir):
     for name, label in TABS:
         step(name, lambda name=name, label=label: (tap_text(label), screenshot(os.path.join(out_dir, f"{name}.png"))))
 
+    # Running states of the two control rows, so their buttons can be compared with the idle shots.
+    # Each run is stopped again, so the later steps start from the idle screens.
+    def timer_running():
+        tap_text("المؤقت")
+        tap_text(None, desc="تشغيل")
+        time.sleep(2)
+        screenshot(os.path.join(out_dir, "4b-timer-running.png"))
+        tap_text(None, desc="إلغاء المؤقت")
+    step("timer-running", timer_running)
+
+    def stopwatch_running():
+        tap_text("ساعة الإيقاف")
+        tap_text(None, desc="تشغيل")
+        time.sleep(2)
+        screenshot(os.path.join(out_dir, "3b-stopwatch-running.png"))
+        tap_text(None, desc="إيقاف مؤقت")
+        tap_text("إعادة")
+    step("stopwatch-running", stopwatch_running)
+
     def add_sheet():
         tap_text("المنبه")
         tap_text(None, desc="إضافة منبه")

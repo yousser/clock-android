@@ -28,7 +28,7 @@ class TimerPage(private val host: MainActivity) : Screen {
     }
     private val subtitle: TextView = host.centred("", 16f, Muted)
     private val content = host.vStack()
-    private val controls = host.hStack()
+    private val transport = TransportRow(host)
 
     private val ticker = object : Runnable {
         override fun run() {
@@ -51,7 +51,7 @@ class TimerPage(private val host: MainActivity) : Screen {
     override val view: View = host.vStack().apply {
         addView(host.pageHeader("المؤقت", { host.openSettings() }), host.llp(MATCH, WRAP))
         addView(content, host.llp(MATCH, 0, weight = 1f))
-        addView(controls, host.llp(MATCH, WRAP))
+        addView(transport.view, host.llp(MATCH, WRAP))
     }
 
     override fun onShow() {
@@ -77,7 +77,6 @@ class TimerPage(private val host: MainActivity) : Screen {
         handler.removeCallbacks(ticker)
         handler.removeCallbacks(reload)
         content.removeAllViews()
-        controls.removeAllViews()
         chips.clear()
         if (t.mode == TimerMode.IDLE) buildSetup() else buildRunning()
         updateTimes()
@@ -107,28 +106,23 @@ class TimerPage(private val host: MainActivity) : Screen {
         }
         content.addView(column, host.llp(MATCH, MATCH))
 
-        controls.gravity = Gravity.CENTER_VERTICAL
-        controls.setPaddingRelative(host.dp(24), host.dp(24), host.dp(24), host.dp(24))
-        controls.addView(roundIcon("close") {
+        val cancel = transport.roundIcon("close", "إلغاء المؤقت") {
             Scheduler.cancelTimer(host)
             save(TimerState())
-        })
-        controls.addView(View(host), host.llp(0, 0, weight = 1f))
+        }
         if (t.mode == TimerMode.RUNNING) {
-            controls.addView(pill("pause") {
+            transport.set(transport.pill("pause", "إيقاف مؤقت") {
                 val rem = (t.endAtWall - System.currentTimeMillis()).coerceAtLeast(0L)
                 Scheduler.cancelTimer(host)
                 save(TimerState(TimerMode.PAUSED, 0L, rem))
-            })
+            }, cancel)
         } else {
-            controls.addView(pill("play") {
+            transport.set(transport.pill("play", "تشغيل") {
                 val end = System.currentTimeMillis() + t.remainingMs
                 save(TimerState(TimerMode.RUNNING, end, 0L))
                 Scheduler.scheduleTimer(host, end)
-            })
+            }, cancel)
         }
-        controls.addView(View(host), host.llp(0, 0, weight = 1f))
-        controls.addView(View(host), host.llp(64, 64))
     }
 
     private fun buildSetup() {
@@ -190,9 +184,7 @@ class TimerPage(private val host: MainActivity) : Screen {
         }
         content.addView(setup, host.llp(MATCH, MATCH))
 
-        controls.gravity = Gravity.CENTER
-        controls.setPaddingRelative(host.dp(24), host.dp(24), host.dp(24), host.dp(24))
-        controls.addView(pill("play") {
+        transport.set(transport.pill("play", "تشغيل") {
             val ms = selectedMs()
             if (ms > 0L) {
                 val end = System.currentTimeMillis() + ms
@@ -224,14 +216,4 @@ class TimerPage(private val host: MainActivity) : Screen {
     }
 
     private fun colon(): TextView = host.centred(":", 36f, Ink)
-
-    private fun roundIcon(kind: String, onClick: () -> Unit): View =
-        host.roundButton(onClick).apply {
-            addView(host.glyph(kind, Ink, 22), host.flp(22, 22, Gravity.CENTER))
-        }
-
-    private fun pill(kind: String, onClick: () -> Unit): View =
-        host.pillButton(onClick).apply {
-            addView(host.glyph(kind, Blue, 28), host.flp(28, 28, Gravity.CENTER))
-        }
 }

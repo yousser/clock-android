@@ -4,7 +4,6 @@ import android.graphics.Typeface
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
-import android.view.Gravity
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.ScrollView
@@ -22,7 +21,7 @@ class StopwatchPage(private val host: MainActivity) : Screen {
         typeface = Typeface.create("sans-serif-light", Typeface.NORMAL)
     }
     private val lapList = host.vStack()
-    private val controls = host.hStack()
+    private val transport = TransportRow(host)
 
     private val ticker = object : Runnable {
         override fun run() {
@@ -40,15 +39,11 @@ class StopwatchPage(private val host: MainActivity) : Screen {
             setPadding(host.dp(16), 0, host.dp(16), host.dp(16))
             addView(lapList, FrameLayout.LayoutParams(MATCH, WRAP))
         }
-        controls.apply {
-            setPaddingRelative(host.dp(40), host.dp(24), host.dp(40), host.dp(24))
-            gravity = Gravity.CENTER_VERTICAL
-        }
         return host.vStack().apply {
             addView(header, host.llp(MATCH, WRAP))
             addView(timeText, host.llp(MATCH, WRAP, t = 56, b = 36))
             addView(laps, host.llp(MATCH, 0, weight = 1f))
-            addView(controls, host.llp(MATCH, WRAP))
+            addView(transport.view, host.llp(MATCH, WRAP))
         }
     }
 
@@ -118,44 +113,31 @@ class StopwatchPage(private val host: MainActivity) : Screen {
         addView(host.label(Fmt.stopwatch(total), 17f, Muted))
     }
 
+    /** Same row as the timer: the pill stays centred, and lap or reset sits on the start edge. */
     private fun rebuildControls() {
-        controls.removeAllViews()
         if (st.running) {
-            controls.addView(roundText("لفة") {
-                save(st.copy(laps = st.laps + elapsedNow()))
-            })
-            controls.addView(pill("pause") {
-                save(StopwatchState(running = false, accumulatedMs = elapsedNow(), laps = st.laps))
-            })
-            controls.addView(View(host), host.llp(64, 64))
+            transport.set(
+                transport.pill("pause", "إيقاف مؤقت") {
+                    save(StopwatchState(running = false, accumulatedMs = elapsedNow(), laps = st.laps))
+                },
+                transport.roundText("لفة") { save(st.copy(laps = st.laps + elapsedNow())) }
+            )
         } else {
-            if (elapsedNow() > 0L) {
-                controls.addView(roundText("إعادة") { save(StopwatchState()) })
-            } else {
-                controls.addView(View(host), host.llp(64, 64))
-            }
-            controls.addView(pill("play") {
-                val nowE = SystemClock.elapsedRealtime()
-                val nowW = System.currentTimeMillis()
-                save(
-                    st.copy(
-                        running = true,
-                        startedAtElapsed = nowE,
-                        bootWallAtStart = StopwatchMath.bootWall(nowW, nowE)
+            val reset = if (elapsedNow() > 0L) transport.roundText("إعادة") { save(StopwatchState()) } else null
+            transport.set(
+                transport.pill("play", "تشغيل") {
+                    val nowE = SystemClock.elapsedRealtime()
+                    val nowW = System.currentTimeMillis()
+                    save(
+                        st.copy(
+                            running = true,
+                            startedAtElapsed = nowE,
+                            bootWallAtStart = StopwatchMath.bootWall(nowW, nowE)
+                        )
                     )
-                )
-            })
-            controls.addView(View(host), host.llp(64, 64))
+                },
+                reset
+            )
         }
     }
-
-    private fun roundText(text: String, onClick: () -> Unit): View =
-        host.roundButton(onClick).apply {
-            addView(host.centred(text, 15f, Ink), host.flp(WRAP, WRAP, Gravity.CENTER))
-        }
-
-    private fun pill(glyph: String, onClick: () -> Unit): View =
-        host.pillButton(onClick).apply {
-            addView(host.glyph(glyph, Blue, 28), host.flp(28, 28, Gravity.CENTER))
-        }
 }
