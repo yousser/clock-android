@@ -158,6 +158,8 @@ class MainActivity : Activity() {
             setColor(Page)
             cornerRadii = floatArrayOf(radius, radius, radius, radius, 0f, 0f, 0f, 0f)
         }
+        // The panel wraps its content. The scroll view is also WRAP, so it only scrolls when the
+        // content is taller than the space under the 72dp top margin (long lists such as the city search).
         val scroll = ScrollView(this).apply {
             isVerticalScrollBarEnabled = false
             addView(content, FrameLayout.LayoutParams(MATCH, WRAP))
@@ -165,9 +167,9 @@ class MainActivity : Activity() {
         val panel = FrameLayout(this).apply {
             background = panelBg
             isClickable = true
-            addView(scroll, FrameLayout.LayoutParams(MATCH, MATCH))
+            addView(scroll, FrameLayout.LayoutParams(MATCH, WRAP))
         }
-        scrim.addView(panel, flp(MATCH, MATCH, Gravity.BOTTOM, t = 72))
+        scrim.addView(panel, flp(MATCH, WRAP, Gravity.BOTTOM, t = 72))
         overlay.addView(scrim, FrameLayout.LayoutParams(MATCH, MATCH))
         overlay.visibility = View.VISIBLE
     }
