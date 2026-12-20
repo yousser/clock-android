@@ -217,7 +217,9 @@ private fun switchOffSheet(host: MainActivity, alarm: Alarm): View {
     }
     val cancel = host.label(host.getString(R.string.cancel), 17f, Ink).apply {
         gravity = Gravity.CENTER
+        textAlignment = View.TEXT_ALIGNMENT_CENTER
         minimumHeight = host.dp(48)
+        setPadding(host.dp(16), host.dp(12), host.dp(16), host.dp(12))
         background = host.roundedDp(CancelBg, 14)
         onTap {
             host.hideSheet()
@@ -235,6 +237,7 @@ private fun switchOffSheet(host: MainActivity, alarm: Alarm): View {
 
 private fun switchOffOption(ctx: Context, text: String, onClick: () -> Unit): View = ctx.label(text, 17f, Ink).apply {
     gravity = Gravity.CENTER
+    textAlignment = View.TEXT_ALIGNMENT_CENTER
     minimumHeight = ctx.dp(48)
     setPadding(ctx.dp(16), ctx.dp(12), ctx.dp(16), ctx.dp(12))
     onTap(onClick)
