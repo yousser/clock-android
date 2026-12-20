@@ -85,7 +85,7 @@ fun SettingsScreen(onBack: () -> Unit, onHelp: () -> Unit, onExtra: () -> Unit) 
         SettingLink("نغمة رنين المؤقت", ringtoneTitle(ctx, timerTone)) { timerPicker() }
 
         Spacer(Modifier.height(18.dp))
-        Text("مستوى صوت نغمة الرنين", fontSize = 17.sp, color = Ink, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.End)
+        Text("مستوى صوت نغمة الرنين", fontSize = 17.sp, color = Ink, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Start)
         Slider(
             value = volume,
             onValueChange = { volume = it },
@@ -240,6 +240,8 @@ private fun PageHeader(title: String, onBack: () -> Unit) {
     }
 }
 
+// Text uses TextAlign.Start, which is the reading start (right for Arabic). TextAlign.End
+// would put Arabic text at the left edge.
 @Composable
 private fun SectionLabel(text: String) {
     Text(
@@ -247,7 +249,7 @@ private fun SectionLabel(text: String) {
         fontSize = 14.sp,
         color = Blue,
         modifier = Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 8.dp),
-        textAlign = TextAlign.End
+        textAlign = TextAlign.Start
     )
 }
 
@@ -262,7 +264,7 @@ private fun SettingLink(title: String, value: String?, onClick: () -> Unit) {
         Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(title, fontSize = 17.sp, color = Ink, modifier = Modifier.weight(1f), textAlign = TextAlign.End)
+        Text(title, fontSize = 17.sp, color = Ink, modifier = Modifier.weight(1f), textAlign = TextAlign.Start)
         if (value != null) {
             Text(value, fontSize = 15.sp, color = Muted, modifier = Modifier.padding(start = 8.dp))
         }
@@ -277,9 +279,9 @@ private fun SettingSwitch(title: String, subtitle: String?, checked: Boolean, on
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(Modifier.weight(1f).padding(end = 12.dp).clickable { onChange(!checked) }) {
-            Text(title, fontSize = 17.sp, color = Ink, textAlign = TextAlign.End, modifier = Modifier.fillMaxWidth())
+            Text(title, fontSize = 17.sp, color = Ink, textAlign = TextAlign.Start, modifier = Modifier.fillMaxWidth())
             if (subtitle != null) {
-                Text(subtitle, fontSize = 13.sp, color = Muted, textAlign = TextAlign.End, modifier = Modifier.fillMaxWidth())
+                Text(subtitle, fontSize = 13.sp, color = Muted, textAlign = TextAlign.Start, modifier = Modifier.fillMaxWidth())
             }
         }
         ClockSwitch(checked = checked, onChange = onChange)
@@ -301,9 +303,9 @@ private fun <T> SettingDropdown(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(Modifier.weight(1f).padding(end = 12.dp)) {
-            Text(title, fontSize = 17.sp, color = Ink, textAlign = TextAlign.End, modifier = Modifier.fillMaxWidth())
+            Text(title, fontSize = 17.sp, color = Ink, textAlign = TextAlign.Start, modifier = Modifier.fillMaxWidth())
             if (subtitle != null) {
-                Text(subtitle, fontSize = 13.sp, color = Muted, textAlign = TextAlign.End, modifier = Modifier.fillMaxWidth())
+                Text(subtitle, fontSize = 13.sp, color = Muted, textAlign = TextAlign.Start, modifier = Modifier.fillMaxWidth())
             }
         }
         Box {
