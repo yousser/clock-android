@@ -138,7 +138,7 @@ class VolumeSlider(
     override fun performAccessibilityAction(action: Int, arguments: Bundle?): Boolean {
         if (super.performAccessibilityAction(action, arguments)) return true
         val changed = when (action) {
-            AccessibilityNodeInfo.ACTION_SET_PROGRESS -> {
+            AccessibilityNodeInfo.AccessibilityAction.ACTION_SET_PROGRESS.id -> {
                 val value = arguments?.getFloat(AccessibilityNodeInfo.ACTION_ARGUMENT_PROGRESS_VALUE) ?: return false
                 setProgressValue(value.roundToInt(), fromUser = true)
                 true
