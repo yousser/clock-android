@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Runs on the API 34 emulator: installs the app, takes screenshots (light, dark, multi-select,
-# settings, home screen), checks the dark bottom rows, runs the ring smoke checks and checks for crashes.
+# settings, home screen), checks the dark bottom rows and the slider fill, runs the ring smoke checks and checks for crashes.
 set -uo pipefail
 ROOT="$PWD"
 OUT="$ROOT/out"
@@ -14,11 +14,15 @@ adb shell settings put global transition_animation_scale 0
 adb shell settings put global animator_duration_scale 0
 adb install -r "$ROOT/app/build/outputs/apk/debug/app-debug.apk"
 adb shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS || true
-# Show the app in Arabic (per-app locale, best effort; the device itself stays en-US). The app's
-# Arabic strings are the default ones, so this makes the captures match what the member sees.
+# Run the device in Arabic, so the captures show the right-to-left layout the member sees.
+# The per-app locale is set as well; the root view of the app is right-to-left either way.
+adb shell cmd locale set-system-locales ar-EG >/dev/null 2>&1 \
+  || adb shell settings put system system_locales ar-EG >/dev/null 2>&1 \
+  || echo "device locale not set; captures may show English labels"
 adb shell cmd locale set-app-locales "$PKG" --locales ar-EG >/dev/null 2>&1 \
   || adb shell cmd locale set-app-locales "$PKG" --locales ar >/dev/null 2>&1 \
-  || echo "per-app locale not set; captures may show English labels"
+  || echo "per-app locale not set"
+adb shell getprop persist.sys.locale | tr -d '\r' | sed 's/^/device locale: /' || true
 adb logcat -c
 
 # Two switched-off alarms so the list, the multi-select bar and the settings have content.
@@ -57,6 +61,17 @@ PIXEL_PY="$HOME/pixel-venv/bin/python"
 "$PIXEL_PY" -I "$ROOT/.github/scripts/pixel_check.py" 40 60 \
   "$OUT/shots/9-dark-alarm.png" "$OUT/shots/11-dark-settings.png" \
   || { echo "Pixel check failed: bright bottom rows in dark mode, or Pillow missing"; exit 1; }
+
+# The ring volume fill must start at the thumb and run to the right in Arabic (the layout is right-to-left),
+# at min, mid and max, in light and dark. The pixel check reads the light captures.
+SHOTS="$OUT/shots"
+PIXEL_PY="$HOME/pixel-venv/bin/python"
+[ -x "$PIXEL_PY" ] || PIXEL_PY=python3
+"$PIXEL_PY" -I "$ROOT/.github/scripts/slider_check.py" right \
+  "$SHOTS/7b-settings-slider-min-geometry.txt" "$SHOTS/7b-settings-slider-min.png" \
+  "$SHOTS/7b-settings-slider-mid-geometry.txt" "$SHOTS/7b-settings-slider-mid.png" \
+  "$SHOTS/7b-settings-slider-max-geometry.txt" "$SHOTS/7b-settings-slider-max.png" \
+  || { echo "Slider check failed: the fill is not on the thumb's side in Arabic"; exit 1; }
 
 # Smoke checks with plain framework tools only: the ring screen comes up with its title,
 # and the ring service starts in the foreground and stops again on request.

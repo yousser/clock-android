@@ -23,6 +23,7 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.NumberPicker
+import android.widget.SeekBar
 import android.widget.TextView
 import com.yousser.clock.R
 import kotlin.math.cos
@@ -86,11 +87,13 @@ fun circle(color: Int): GradientDrawable = GradientDrawable().apply {
 
 /**
  * Slider track: a 6dp bar, grey for the unfilled part and blue for the filled part.
- * The filled part runs from the progress start edge: the left edge in LTR, the right
- * edge in RTL. The fill is drawn by hand from the SeekBar level (0..10000), so it does
- * not depend on how a LayerDrawable resolves gravity in RTL.
+ * The fill starts at the track's start edge (left in LTR, right in RTL) and ends under the
+ * centre of the SeekBar's thumb. The direction comes from the SeekBar's own resolved layout
+ * direction, not from the device locale or from this drawable's layout direction, so the
+ * fill always agrees with the thumb. The thumb centre is read from the thumb bounds at draw
+ * time; before the first layout it falls back to the progress level.
  */
-class SliderTrack(ctx: Context) : Drawable() {
+class SliderTrack(ctx: Context, private val seekBar: SeekBar) : Drawable() {
     private val radius = ctx.dpF(3f)
     private val barHeight = ctx.dpF(6f)
     private val offPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL; color = TrackOff }
@@ -98,8 +101,6 @@ class SliderTrack(ctx: Context) : Drawable() {
     private val barRect = RectF()
     private val fillRect = RectF()
     private var fraction = 0f
-    // The app runs in the device locale; the SeekBar mirrors its progress in RTL, so the fill must too.
-    private val rtl = ctx.resources.configuration.layoutDirection == View.LAYOUT_DIRECTION_RTL
 
     override fun onBoundsChange(bounds: Rect) {
         val top = bounds.centerY() - barHeight / 2f
@@ -117,13 +118,21 @@ class SliderTrack(ctx: Context) : Drawable() {
 
     override fun draw(canvas: Canvas) {
         canvas.drawRoundRect(barRect, radius, radius, offPaint)
-        val width = barRect.width() * fraction
-        if (width <= 0f) return
-        if (rtl) {
-            fillRect.set(barRect.right - width, barRect.top, barRect.right, barRect.bottom)
+        val rtl = seekBar.layoutDirection == View.LAYOUT_DIRECTION_RTL
+        val thumbBounds = seekBar.thumb?.bounds
+        val thumbX = if (thumbBounds != null && !thumbBounds.isEmpty) {
+            thumbBounds.exactCenterX()
         } else {
-            fillRect.set(barRect.left, barRect.top, barRect.left + width, barRect.bottom)
+            // Not laid out yet: the same position the thumb will take, from the progress level.
+            if (rtl) barRect.right - barRect.width() * fraction else barRect.left + barRect.width() * fraction
         }
+        fillRect.set(barRect)
+        if (rtl) {
+            fillRect.left = thumbX.coerceIn(barRect.left, barRect.right)
+        } else {
+            fillRect.right = thumbX.coerceIn(barRect.left, barRect.right)
+        }
+        if (fillRect.width() <= 0f) return
         canvas.drawRoundRect(fillRect, radius, radius, onPaint)
     }
 

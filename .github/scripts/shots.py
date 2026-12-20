@@ -143,7 +143,7 @@ def tap_node(node):
 
 def slider_at(from_right):
     """Taps the ring volume slider so the thumb sits at a fraction of the track, counted from the
-    right edge (the layout is right-to-left). 0 is the minimum, 1 the maximum."""
+    right edge (the layout is right-to-left). 0 is the minimum, 1 the maximum. Returns the slider bounds."""
     root = dump_nodes()
     node = next((n for n in root.iter("node") if n.get("class") == "android.widget.SeekBar"), None)
     if node is None:
@@ -153,15 +153,20 @@ def slider_at(from_right):
     x = round(x2 - 3 - (x2 - x1 - 6) * from_right)
     adb("shell", "input", "tap", str(x), str((y1 + y2) // 2))
     time.sleep(1.5)
+    return x1, y1, x2, y2
 
 
 def slider_shots(out_dir, prefix):
     """Mid, minimum and maximum volume shots of the slider. The app starts at the maximum, so the
-    last shot is the maximum and the slider is left there."""
+    last shot is the maximum and the slider is left there. The mid shot also writes the slider's
+    geometry (bounds, density, set fraction) for the pixel check that compares the fill with the thumb."""
     for name, fraction in (("mid", 0.5), ("min", 0.0), ("max", 1.0)):
         try:
-            slider_at(fraction)
+            x1, y1, x2, y2 = slider_at(fraction)
             screenshot(os.path.join(out_dir, f"{prefix}-{name}.png"))
+            # Geometry for the pixel check: slider bounds, density and the fraction the thumb was set to.
+            with open(os.path.join(out_dir, f"{prefix}-{name}-geometry.txt"), "w") as f:
+                f.write(f"{x1} {y1} {x2} {y2} {density()} {fraction}\n")
         except (SystemExit, subprocess.CalledProcessError) as exc:
             # Reported and skipped, so the settings page still gets its other captures.
             print(f"slider shot {prefix}-{name} failed: {exc}")
@@ -187,12 +192,14 @@ def relaunch():
 
 
 def step(name, fn):
-    """Runs one capture step from a fresh launch; a failure is reported and the other steps still run."""
+    """Runs one capture step from a fresh launch; a failure is reported and the other steps still run.
+    After a failure the app is started again from the home page, so no sheet or settings page is left open."""
     try:
         relaunch()
         fn()
     except (SystemExit, subprocess.CalledProcessError) as exc:
         print(f"step {name} failed: {exc}")
+        relaunch()
 
 
 def tap_text(texts, desc=None):

@@ -361,10 +361,12 @@ private fun LinearLayout.volumeRow(initial: Int) {
         addView(label("مستوى صوت نغمة الرنين", 17f, Ink), llp(MATCH, WRAP, t = 24))
     }
     val appContext = context
-    val bar = SeekBar(context).apply {
+    val bar = SeekBar(context)
+    bar.apply {
         max = 90
         progress = (initial - 10).coerceIn(0, 90)
-        setProgressDrawable(SliderTrack(appContext))
+        // The track reads this SeekBar's own layout direction and thumb, so the fill always agrees with the thumb.
+        progressDrawable = SliderTrack(appContext, bar)
         setThumb(SliderThumb(appContext))
         // The thumb is 32dp with its shadow; an 11dp offset keeps the 22dp disc at the track ends.
         setThumbOffset(appContext.dp(11))
