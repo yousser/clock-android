@@ -364,7 +364,7 @@ private fun LinearLayout.volumeRow(initial: Int) {
     val bar = SeekBar(context).apply {
         max = 90
         progress = (initial - 10).coerceIn(0, 90)
-        setProgressDrawable(sliderTrack(appContext))
+        setProgressDrawable(SliderTrack(appContext))
         setThumb(SliderThumb(appContext))
         // The thumb is 32dp with its shadow; an 11dp offset keeps the 22dp disc at the track ends.
         setThumbOffset(appContext.dp(11))

@@ -6,15 +6,14 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.ColorFilter
 import android.graphics.Paint
+import android.graphics.RectF
 import android.graphics.PixelFormat
 import android.graphics.RadialGradient
 import android.graphics.Rect
 import android.graphics.Shader
 import android.graphics.Typeface
-import android.graphics.drawable.ClipDrawable
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
-import android.graphics.drawable.LayerDrawable
 import android.graphics.drawable.RippleDrawable
 import android.util.TypedValue
 import android.view.Gravity
@@ -87,19 +86,60 @@ fun circle(color: Int): GradientDrawable = GradientDrawable().apply {
 
 /**
  * Slider track: a 6dp bar, grey for the unfilled part and blue for the filled part.
- * The filled part grows from the start edge, so in Arabic it runs from the right.
+ * The filled part runs from the progress start edge: the left edge in LTR, the right
+ * edge in RTL. The fill is drawn by hand from the SeekBar level (0..10000), so it does
+ * not depend on how a LayerDrawable resolves gravity in RTL.
  */
-fun sliderTrack(ctx: Context): LayerDrawable {
-    val radius = ctx.dpF(3f)
-    val height = ctx.dp(6)
-    val off = GradientDrawable().apply { cornerRadius = radius; setColor(TrackOff) }
-    val on = GradientDrawable().apply { cornerRadius = radius; setColor(Blue) }
-    return LayerDrawable(arrayOf<Drawable>(off, ClipDrawable(on, Gravity.START, ClipDrawable.HORIZONTAL))).apply {
-        setLayerHeight(0, height)
-        setLayerHeight(1, height)
-        setId(0, android.R.id.background)
-        setId(1, android.R.id.progress)
+class SliderTrack(ctx: Context) : Drawable() {
+    private val radius = ctx.dpF(3f)
+    private val barHeight = ctx.dpF(6f)
+    private val offPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL; color = TrackOff }
+    private val onPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL; color = Blue }
+    private val barRect = RectF()
+    private val fillRect = RectF()
+    private var fraction = 0f
+
+    override fun onBoundsChange(bounds: Rect) {
+        val top = bounds.centerY() - barHeight / 2f
+        barRect.set(bounds.left.toFloat(), top, bounds.right.toFloat(), top + barHeight)
+        invalidateSelf()
     }
+
+    override fun onLevelChange(level: Int): Boolean {
+        val next = (level / 10000f).coerceIn(0f, 1f)
+        if (next == fraction) return false
+        fraction = next
+        invalidateSelf()
+        return true
+    }
+
+    override fun draw(canvas: Canvas) {
+        canvas.drawRoundRect(barRect, radius, radius, offPaint)
+        val width = barRect.width() * fraction
+        if (width <= 0f) return
+        val rtl = layoutDirection == View.LAYOUT_DIRECTION_RTL
+        if (rtl) {
+            fillRect.set(barRect.right - width, barRect.top, barRect.right, barRect.bottom)
+        } else {
+            fillRect.set(barRect.left, barRect.top, barRect.left + width, barRect.bottom)
+        }
+        canvas.drawRoundRect(fillRect, radius, radius, onPaint)
+    }
+
+    override fun getIntrinsicHeight(): Int = barHeight.toInt()
+
+    override fun setAlpha(alpha: Int) {
+        offPaint.alpha = alpha
+        onPaint.alpha = alpha
+    }
+
+    override fun setColorFilter(colorFilter: ColorFilter?) {
+        offPaint.colorFilter = colorFilter
+        onPaint.colorFilter = colorFilter
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
 }
 
 /**
