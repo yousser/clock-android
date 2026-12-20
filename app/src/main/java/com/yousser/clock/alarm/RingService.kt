@@ -19,8 +19,7 @@ import android.os.Looper
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
-import androidx.core.app.NotificationCompat
-import androidx.core.app.ServiceCompat
+import android.content.pm.ServiceInfo
 import com.yousser.clock.R
 import com.yousser.clock.data.Store
 import com.yousser.clock.ui.MainActivity
@@ -52,10 +51,11 @@ class RingService : Service() {
         val snooze = intent?.getBooleanExtra(Scheduler.EXTRA_SNOOZE, false) ?: false
 
         val notification = buildNotification(kind, id)
-        ServiceCompat.startForeground(
-            this, NOTIFICATION_ID, notification,
-            if (Build.VERSION.SDK_INT >= 29) android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK else 0
-        )
+        if (Build.VERSION.SDK_INT >= 29) {
+            startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
+        } else {
+            startForeground(NOTIFICATION_ID, notification)
+        }
 
         // Start the sound only once per ring; a snooze or repeat restarts it.
         startSound(kind, id)
@@ -185,13 +185,12 @@ class RingService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         val title = if (kind == KIND_TIMER) "انتهى المؤقت" else "المنبه يرن"
-        return NotificationCompat.Builder(this, CHANNEL_ID)
+        return Notification.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(title)
             .setContentText("اضغط لإيقاف الرنين")
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setCategory(NotificationCompat.CATEGORY_ALARM)
-            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setCategory(Notification.CATEGORY_ALARM)
+            .setVisibility(Notification.VISIBILITY_PRIVATE)
             .setOngoing(true)
             .setContentIntent(fullScreen)
             .setFullScreenIntent(fullScreen, true)
@@ -256,11 +255,11 @@ class RingService : Service() {
                 context, NOTIFICATION_ID + 1, Intent(context, MainActivity::class.java),
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
-            val n = NotificationCompat.Builder(context, CHANNEL_FALLBACK)
+            val n = Notification.Builder(context, CHANNEL_FALLBACK)
                 .setSmallIcon(R.drawable.ic_notification)
                 .setContentTitle("انتهى المؤقت")
                 .setContentText("انتهى المؤقت أثناء إغلاق التطبيق أو إعادة تشغيل الهاتف")
-                .setCategory(NotificationCompat.CATEGORY_REMINDER)
+                .setCategory(Notification.CATEGORY_REMINDER)
                 .setContentIntent(open)
                 .setAutoCancel(true)
                 .build()
@@ -276,13 +275,12 @@ class RingService : Service() {
             val pi = PendingIntent.getActivity(
                 context, NOTIFICATION_ID, openIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
-            val n = NotificationCompat.Builder(context, CHANNEL_FALLBACK)
+            val n = Notification.Builder(context, CHANNEL_FALLBACK)
                 .setSmallIcon(R.drawable.ic_notification)
                 .setContentTitle(if (kind == KIND_TIMER) "انتهى المؤقت" else "المنبه يرن")
                 .setContentText("اضغط لإيقاف الرنين")
-                .setCategory(NotificationCompat.CATEGORY_ALARM)
-            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
-                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setCategory(Notification.CATEGORY_ALARM)
+                .setVisibility(Notification.VISIBILITY_PRIVATE)
                 .setFullScreenIntent(pi, true)
                 .setContentIntent(pi)
                 .setAutoCancel(true)
