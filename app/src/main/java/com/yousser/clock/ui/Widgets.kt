@@ -98,6 +98,8 @@ class SliderTrack(ctx: Context) : Drawable() {
     private val barRect = RectF()
     private val fillRect = RectF()
     private var fraction = 0f
+    // The app runs in the device locale; the SeekBar mirrors its progress in RTL, so the fill must too.
+    private val rtl = ctx.resources.configuration.layoutDirection == View.LAYOUT_DIRECTION_RTL
 
     override fun onBoundsChange(bounds: Rect) {
         val top = bounds.centerY() - barHeight / 2f
@@ -117,7 +119,6 @@ class SliderTrack(ctx: Context) : Drawable() {
         canvas.drawRoundRect(barRect, radius, radius, offPaint)
         val width = barRect.width() * fraction
         if (width <= 0f) return
-        val rtl = layoutDirection == View.LAYOUT_DIRECTION_RTL
         if (rtl) {
             fillRect.set(barRect.right - width, barRect.top, barRect.right, barRect.bottom)
         } else {
