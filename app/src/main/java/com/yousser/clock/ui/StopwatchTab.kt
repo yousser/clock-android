@@ -30,33 +30,41 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.yousser.clock.data.Store
+import com.yousser.clock.data.StopwatchMath
 import com.yousser.clock.data.StopwatchState
 import com.yousser.clock.util.Fmt
 import kotlinx.coroutines.delay
 
-/** Elapsed time for a stopwatch state. Laps are stored as cumulative elapsed values. */
-fun stopwatchElapsed(s: StopwatchState, nowElapsed: Long): Long {
-    if (!s.running) return s.accumulatedMs
-    // After a reboot elapsedRealtime restarts, so a negative delta keeps only the stored time.
-    val delta = nowElapsed - s.startedAtElapsed
-    return if (delta < 0) s.accumulatedMs else s.accumulatedMs + delta
-}
-
 @Composable
 fun StopwatchTab(onMenu: () -> Unit) {
     val ctx = LocalContext.current
-    var st by remember { mutableStateOf(Store.stopwatch(ctx)) }
+    var st by remember {
+        mutableStateOf(
+            Store.stopwatch(ctx).let { saved ->
+                if (StopwatchMath.interrupted(saved, System.currentTimeMillis(), SystemClock.elapsedRealtime())) {
+                    // The device rebooted during the run: keep the time saved before it started, stopped.
+                    StopwatchState(running = false, accumulatedMs = saved.accumulatedMs, laps = saved.laps)
+                        .also { Store.saveStopwatch(ctx, it) }
+                } else {
+                    saved
+                }
+            }
+        )
+    }
     var nowElapsed by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
+    var nowWall by remember { mutableLongStateOf(System.currentTimeMillis()) }
 
     LaunchedEffect(st.running) {
         while (st.running) {
             nowElapsed = SystemClock.elapsedRealtime()
+            nowWall = System.currentTimeMillis()
             delay(31)
         }
         nowElapsed = SystemClock.elapsedRealtime()
+        nowWall = System.currentTimeMillis()
     }
 
-    val elapsed = stopwatchElapsed(st, nowElapsed)
+    val elapsed = StopwatchMath.elapsed(st, nowElapsed, nowWall)
 
     fun save(s: StopwatchState) {
         Store.saveStopwatch(ctx, s)
@@ -117,7 +125,15 @@ fun StopwatchTab(onMenu: () -> Unit) {
                     Spacer(Modifier.size(64.dp))
                 }
                 PillButton(onClick = {
-                    save(st.copy(running = true, startedAtElapsed = SystemClock.elapsedRealtime()))
+                    val nowE = SystemClock.elapsedRealtime()
+                    val nowW = System.currentTimeMillis()
+                    save(
+                        st.copy(
+                            running = true,
+                            startedAtElapsed = nowE,
+                            bootWallAtStart = StopwatchMath.bootWall(nowW, nowE)
+                        )
+                    )
                 }) { Glyph("play", Blue, Modifier.size(28.dp)) }
                 Spacer(Modifier.size(64.dp))
             }

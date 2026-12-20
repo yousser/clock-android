@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Runs on the API 34 emulator: installs the app, takes screenshots, runs the smoke test, checks for crashes.
+# Runs on the API 34 emulator: installs the app, takes screenshots (light, dark, multi-select,
+# settings, home screen), checks the dark bottom rows, runs the smoke test and checks for crashes.
 set -uo pipefail
 ROOT="$PWD"
 OUT="$ROOT/out"
@@ -20,21 +21,34 @@ adb install -r -t "$ROOT/app/build/outputs/apk/androidTest/debug/app-debug-andro
 adb shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS || true
 adb logcat -c
 
+# Two switched-off alarms so the list, the multi-select bar and the settings have content.
+adb shell am instrument -w -e class com.yousser.clock.SeedTest "$PKG.test/androidx.test.runner.AndroidJUnitRunner" \
+  > "$OUT/seed.txt" 2>&1 || echo "seed step failed"
+
 adb shell am start -n "$PKG/.ui.MainActivity"
 sleep 4
-python3 "$ROOT/.github/scripts/shots.py" "$OUT/shots" || echo "screenshot step failed"
+python3 -I "$ROOT/.github/scripts/shots.py" "$OUT/shots" || echo "screenshot step failed"
+
+# Dark mode must not leave a bright strip at the bottom (the white strip bug).
+python3 -I "$ROOT/.github/scripts/pixel_check.py" 40 60 \
+  "$OUT/shots/9-dark-alarm.png" "$OUT/shots/11-dark-settings.png" \
+  || { echo "Bright bottom rows in dark mode"; exit 1; }
 
 # Smoke test: alarm one minute ahead, and a 5 second timer.
 adb shell am instrument -w -e class com.yousser.clock.SmokeTest "$PKG.test/androidx.test.runner.AndroidJUnitRunner" \
   | tee "$OUT/instrument.txt"
 grep -q "OK (" "$OUT/instrument.txt" || { echo "Smoke test failed"; exit 1; }
 
-# Fail on any crash of the app during the run.
+# Fail on any crash or ANR of the app during the run.
 adb logcat -d > "$OUT/logcat.txt"
 if grep -q "FATAL EXCEPTION" "$OUT/logcat.txt" && grep -B2 -A12 "FATAL EXCEPTION" "$OUT/logcat.txt" | grep -q "$PKG"; then
   echo "Crash detected in $PKG"
   exit 1
 fi
+if grep -q "ANR in $PKG" "$OUT/logcat.txt"; then
+  echo "ANR detected in $PKG"
+  exit 1
+fi
 
-python3 "$ROOT/.github/scripts/compare.py" "$OUT/shots" "$ROOT/docs/reference" "$OUT/compare" || echo "comparison failed"
+python3 -I "$ROOT/.github/scripts/compare.py" "$OUT/shots" "$ROOT/docs/reference" "$OUT/compare" || echo "comparison failed"
 ls -la "$OUT/shots" "$OUT/compare"

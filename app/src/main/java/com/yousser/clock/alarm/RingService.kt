@@ -1,6 +1,7 @@
 package com.yousser.clock.alarm
 
 import android.app.Notification
+import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
@@ -22,6 +23,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import com.yousser.clock.R
 import com.yousser.clock.data.Store
+import com.yousser.clock.ui.MainActivity
 
 /**
  * Plays the ringtone and vibrates while an alarm or timer rings. Runs in the foreground so the
@@ -58,6 +60,12 @@ class RingService : Service() {
         // Start the sound only once per ring; a snooze or repeat restarts it.
         startSound(kind, id)
         startVibration(kind, id)
+        if (player == null) {
+            // No tone could play at all: a notification with the system alarm sound takes over.
+            postFallback(this, kind, id)
+            stopSelf()
+            return START_NOT_STICKY
+        }
 
         handler.removeCallbacks(autoStop)
         handler.postDelayed(autoStop, Store.silenceMinutes(this) * 60_000L)
@@ -88,20 +96,19 @@ class RingService : Service() {
         }
     }
 
+    /**
+     * Starts the looping tone. The chosen tone comes first; if it cannot be opened (for example a
+     * file that was removed), the system alarm tone and then the system ringtone are tried.
+     */
     private fun startSound(kind: String, id: Int) {
         stopSound()
-        try {
-            val mp = MediaPlayer()
-            mp.setAudioAttributes(
-                AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_ALARM)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                    .build()
-            )
-            mp.setDataSource(this, ringUri(kind, id))
-            mp.isLooping = true
-            mp.prepare()
-            mp.start()
+        val candidates = listOf<Uri?>(
+            ringUri(kind, id),
+            RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM),
+            RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
+        ).filterNotNull().distinct()
+        for (uri in candidates) {
+            val mp = openPlayer(uri) ?: continue
             player = mp
             handler.removeCallbacks(riseRunnable)
             riseStep = 0
@@ -111,8 +118,28 @@ class RingService : Service() {
                 val v = Store.ringVolumePercent(this) / 100f
                 mp.setVolume(v, v)
             }
+            return
+        }
+    }
+
+    /** Returns a started player for [uri], or null (the player is released again). */
+    private fun openPlayer(uri: Uri): MediaPlayer? {
+        val mp = MediaPlayer()
+        return try {
+            mp.setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_ALARM)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .build()
+            )
+            mp.setDataSource(this, uri)
+            mp.isLooping = true
+            mp.prepare()
+            mp.start()
+            mp
         } catch (e: Exception) {
-            stopSound()
+            mp.release()
+            null
         }
     }
 
@@ -164,6 +191,7 @@ class RingService : Service() {
             .setContentText("اضغط لإيقاف الرنين")
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_ALARM)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setOngoing(true)
             .setContentIntent(fullScreen)
             .setFullScreenIntent(fullScreen, true)
@@ -185,6 +213,8 @@ class RingService : Service() {
 
     companion object {
         const val CHANNEL_ID = "ring"
+        /** Channel for the fallback notification; it carries the system alarm sound. */
+        const val CHANNEL_FALLBACK = "ring_fallback"
         const val ACTION_STOP = "com.yousser.clock.action.STOP_RING"
         const val ACTION_MUTE = "com.yousser.clock.action.MUTE_RING"
         private const val RISE_STEPS = 10
@@ -195,7 +225,49 @@ class RingService : Service() {
         const val KIND_TIMER = "timer"
         const val NOTIFICATION_ID = 77
 
-        /** Used when a foreground service cannot be started: a plain full-screen notification. */
+        /** Creates the notification channels. Call once when the app starts. */
+        fun createChannels(context: Context) {
+            val manager = context.getSystemService(NotificationManager::class.java)
+            manager.createNotificationChannel(
+                NotificationChannel(CHANNEL_ID, "المنبه والمؤقت", NotificationManager.IMPORTANCE_HIGH).apply {
+                    description = "تنبيهات رنين المنبه والمؤقت"
+                    setSound(null, null)
+                    enableVibration(false)
+                }
+            )
+            manager.createNotificationChannel(
+                NotificationChannel(CHANNEL_FALLBACK, "رنين بديل", NotificationManager.IMPORTANCE_HIGH).apply {
+                    description = "يظهر عندما لا يمكن تشغيل نغمة المنبه"
+                    setSound(
+                        RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM),
+                        AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_ALARM)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                            .build()
+                    )
+                    enableVibration(true)
+                }
+            )
+        }
+
+        /** A timer that ended while its alarm was lost: a quiet notice that opens the app. */
+        fun postTimerEnded(context: Context) {
+            val open = PendingIntent.getActivity(
+                context, NOTIFICATION_ID + 1, Intent(context, MainActivity::class.java),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            val n = NotificationCompat.Builder(context, CHANNEL_FALLBACK)
+                .setSmallIcon(R.drawable.ic_notification)
+                .setContentTitle("انتهى المؤقت")
+                .setContentText("انتهى المؤقت أثناء إغلاق التطبيق أو إعادة تشغيل الهاتف")
+                .setCategory(NotificationCompat.CATEGORY_REMINDER)
+                .setContentIntent(open)
+                .setAutoCancel(true)
+                .build()
+            context.getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID + 1, n)
+        }
+
+        /** Used when a ring cannot play in the foreground service: a full-screen notification with sound. */
         fun postFallback(context: Context, kind: String, id: Int) {
             val openIntent = Intent(context, RingActivity::class.java)
                 .putExtra(EXTRA_KIND, kind)
@@ -204,11 +276,12 @@ class RingService : Service() {
             val pi = PendingIntent.getActivity(
                 context, NOTIFICATION_ID, openIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
-            val n = NotificationCompat.Builder(context, CHANNEL_ID)
+            val n = NotificationCompat.Builder(context, CHANNEL_FALLBACK)
                 .setSmallIcon(R.drawable.ic_notification)
                 .setContentTitle(if (kind == KIND_TIMER) "انتهى المؤقت" else "المنبه يرن")
                 .setContentText("اضغط لإيقاف الرنين")
                 .setCategory(NotificationCompat.CATEGORY_ALARM)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .setFullScreenIntent(pi, true)
                 .setContentIntent(pi)

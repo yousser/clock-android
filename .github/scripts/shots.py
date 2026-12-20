@@ -1,7 +1,8 @@
-"""Tap through the four tabs (and the add-alarm sheet) and save a screenshot of each.
+"""Tap through the tabs, the add-alarm sheet, multi-select, settings, dark mode and the home screen.
 
-Usage: python3 shots.py OUT_DIR
+Usage: python3 -I shots.py OUT_DIR
 Elements are found through a UI Automator dump, so no pixel coordinates are hard-coded.
+Each step is independent: a step that cannot find its element is reported and skipped.
 """
 import os
 import re
@@ -17,6 +18,7 @@ TABS = [
     ("3-stopwatch", "ساعة الإيقاف"),
     ("4-timer", "المؤقت"),
 ]
+SEED_ALARM = "منبه تجريبي 1"
 
 
 def adb(*args):
@@ -27,11 +29,9 @@ def dump_nodes():
     """Dump the UI tree, retrying while the window is busy; returns the parsed root."""
     last = b""
     for _ in range(8):
-        subprocess.run(["adb", "shell", "uiautomator", "dump", "/sdcard/window.xml"],
-                       capture_output=True)
+        subprocess.run(["adb", "shell", "uiautomator", "dump", "/sdcard/window.xml"], capture_output=True)
         time.sleep(1)
-        last = subprocess.run(["adb", "shell", "cat", "/sdcard/window.xml"],
-                              capture_output=True).stdout
+        last = subprocess.run(["adb", "shell", "cat", "/sdcard/window.xml"], capture_output=True).stdout
         start = last.find(b"<?xml")
         if start < 0:
             start = last.find(b"<hierarchy")
@@ -69,28 +69,100 @@ def tap_node(node):
     time.sleep(1.5)
 
 
+def long_press_node(node):
+    x, y = center(node.get("bounds"))
+    adb("shell", "input", "swipe", str(x), str(y), str(x), str(y), "900")
+    time.sleep(1.5)
+
+
 def screenshot(path):
     with open(path, "wb") as f:
         f.write(subprocess.run(["adb", "exec-out", "screencap", "-p"], check=True, capture_output=True).stdout)
     print("saved", path)
 
 
+def step(name, fn):
+    """Runs one capture step; a failure is reported and the other steps still run."""
+    try:
+        fn()
+    except (SystemExit, subprocess.CalledProcessError) as exc:
+        print(f"step {name} failed: {exc}")
+
+
+def tap_text(text, desc=None):
+    node = find(dump_nodes(), text=text) if desc is None else find(dump_nodes(), desc=desc)
+    if node is None:
+        raise SystemExit(f"not found: {text or desc}")
+    tap_node(node)
+
+
+def open_settings():
+    tap_text(None, desc="القائمة")
+    tap_text("الإعدادات")
+
+
+def back():
+    tap_text(None, desc="رجوع")
+
+
 def main(out_dir):
     os.makedirs(out_dir, exist_ok=True)
-    for name, label in TABS:
-        node = find(dump_nodes(), text=label)
-        if node is None:
-            raise SystemExit(f"tab not found: {label}")
-        tap_node(node)
-        screenshot(os.path.join(out_dir, f"{name}.png"))
 
-    # Back to the alarm tab, then open the add-alarm sheet.
-    tap_node(find(dump_nodes(), text="المنبه"))
-    add = find(dump_nodes(), desc="إضافة منبه")
-    if add is None:
-        raise SystemExit("add-alarm button not found")
-    tap_node(add)
-    screenshot(os.path.join(out_dir, "5-add-alarm.png"))
+    for name, label in TABS:
+        step(name, lambda name=name, label=label: (tap_text(label), screenshot(os.path.join(out_dir, f"{name}.png"))))
+
+    def add_sheet():
+        tap_text("المنبه")
+        tap_text(None, desc="إضافة منبه")
+        screenshot(os.path.join(out_dir, "5-add-alarm.png"))
+        back()
+    step("add-alarm", add_sheet)
+
+    def multi_select():
+        tap_text("المنبه")
+        long_press_node(find(dump_nodes(), text=SEED_ALARM) or (_ for _ in ()).throw(SystemExit("seed alarm not shown")))
+        screenshot(os.path.join(out_dir, "6-multi-select.png"))
+    step("multi-select", multi_select)
+
+    def light_settings():
+        open_settings()
+        screenshot(os.path.join(out_dir, "7-settings.png"))
+        tap_text("إعدادات التنبيهات الإضافية")
+        screenshot(os.path.join(out_dir, "8-extra-settings.png"))
+        back()
+        back()
+    step("settings", light_settings)
+
+    subprocess.run(["adb", "shell", "cmd", "uimode", "night", "yes"], capture_output=True)
+    time.sleep(3)
+
+    def dark_alarm():
+        tap_text("المنبه")
+        screenshot(os.path.join(out_dir, "9-dark-alarm.png"))
+    step("dark-alarm", dark_alarm)
+
+    def dark_multi_select():
+        long_press_node(find(dump_nodes(), text=SEED_ALARM) or (_ for _ in ()).throw(SystemExit("seed alarm not shown")))
+        screenshot(os.path.join(out_dir, "10-dark-multi-select.png"))
+    step("dark-multi-select", dark_multi_select)
+
+    def dark_settings():
+        open_settings()
+        screenshot(os.path.join(out_dir, "11-dark-settings.png"))
+        tap_text("إعدادات التنبيهات الإضافية")
+        screenshot(os.path.join(out_dir, "12-dark-extra-settings.png"))
+        back()
+        back()
+    step("dark-settings", dark_settings)
+
+    subprocess.run(["adb", "shell", "cmd", "uimode", "night", "no"], capture_output=True)
+    time.sleep(2)
+
+    def home():
+        subprocess.run(["adb", "shell", "input", "keyevent", "KEYCODE_HOME"], capture_output=True)
+        time.sleep(2)
+        screenshot(os.path.join(out_dir, "13-home-screen.png"))
+    step("home", home)
 
 
 if __name__ == "__main__":
