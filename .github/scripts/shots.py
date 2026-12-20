@@ -119,8 +119,8 @@ def leave_selection():
 
 
 def open_settings():
+    # The dots button on each page's header opens the settings page directly.
     tap_text(None, desc="القائمة")
-    tap_text("الإعدادات")
 
 
 def back():

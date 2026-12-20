@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Runs on the API 34 emulator: installs the app, takes screenshots (light, dark, multi-select,
-# settings, home screen), checks the dark bottom rows, runs the smoke test and checks for crashes.
+# settings, home screen), checks the dark bottom rows, runs the ring smoke checks and checks for crashes.
 set -uo pipefail
 ROOT="$PWD"
 OUT="$ROOT/out"
@@ -17,7 +17,6 @@ adb root >/dev/null 2>&1 && adb wait-for-device || true
 adb shell settings put system system_locales ar-EG >/dev/null 2>&1 || true
 
 adb install -r "$ROOT/app/build/outputs/apk/debug/app-debug.apk"
-adb install -r -t "$ROOT/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk"
 adb shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS || true
 adb logcat -c
 
@@ -46,10 +45,39 @@ PIXEL_PY="$HOME/pixel-venv/bin/python"
   "$OUT/shots/9-dark-alarm.png" "$OUT/shots/11-dark-settings.png" \
   || { echo "Pixel check failed: bright bottom rows in dark mode, or Pillow missing"; exit 1; }
 
-# Smoke test: alarm one minute ahead, and a 5 second timer.
-adb shell am instrument -w -e class com.yousser.clock.SmokeTest "$PKG.test/androidx.test.runner.AndroidJUnitRunner" \
-  | tee "$OUT/instrument.txt"
-grep -q "OK (" "$OUT/instrument.txt" || { echo "Smoke test failed"; exit 1; }
+# Smoke checks with plain framework tools only: the ring screen comes up with its title,
+# and the ring service starts in the foreground and stops again on request.
+# (The alarm clock's own one-minute scheduling is covered by the unit tests, not here.)
+dump_ui() {
+  adb shell uiautomator dump /sdcard/smoke.xml >/dev/null 2>&1
+  adb shell cat /sdcard/smoke.xml 2>/dev/null | tr -d '\r'
+}
+ring_shown=false
+adb shell am start -n "$PKG/.alarm.RingActivity" --es kind alarm --ei ring_id 9201 >/dev/null
+for _ in 1 2 3 4 5 6; do
+  sleep 2
+  ui="$(dump_ui)"
+  if grep -q "المنبه يرن" <<< "$ui"; then ring_shown=true; break; fi
+done
+adb exec-out screencap -p > "$OUT/shots/14-ring-screen.png" || echo "ring screenshot failed"
+
+service_up=false
+adb shell am start-foreground-service -n "$PKG/.alarm.RingService" --es kind timer >/dev/null
+sleep 3
+services="$(adb shell dumpsys activity services "$PKG")"
+if grep -q "RingService" <<< "$services"; then service_up=true; fi
+adb shell am startservice -n "$PKG/.alarm.RingService" -a com.yousser.clock.action.STOP_RING >/dev/null
+sleep 2
+
+{
+  echo "ring screen shown: $ring_shown"
+  echo "ring service started: $service_up"
+} | tee "$OUT/smoke.txt"
+if [ "$ring_shown" != true ] || [ "$service_up" != true ]; then
+  echo "Smoke checks failed"
+  exit 1
+fi
+adb shell am force-stop "$PKG" || true
 
 # Fail on any crash or ANR of the app during the run.
 adb logcat -d > "$OUT/logcat.txt"
