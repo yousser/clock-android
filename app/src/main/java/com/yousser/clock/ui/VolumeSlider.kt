@@ -6,11 +6,14 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
 import android.os.Bundle
+import android.util.Log
 import android.view.MotionEvent
 import android.view.View
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import kotlin.math.roundToInt
+
+private const val TAG = "VolumeSlider"
 
 /**
  * Ring volume slider drawn by hand: track, fill and thumb in one View. Every position comes from
@@ -20,7 +23,7 @@ import kotlin.math.roundToInt
  */
 class VolumeSlider(
     ctx: Context,
-    private val rtl: Boolean,
+    private val languageRtl: Boolean,
     initial: Int,
     description: String,
     private val onUserChange: (Int) -> Unit,
@@ -52,11 +55,23 @@ class VolumeSlider(
     private val trackRect = RectF()
     private val fillRect = RectF()
 
+    /**
+     * The one direction flag used for drawing and touch: right-to-left when the chosen language is
+     * right-to-left or when this view resolves to right-to-left layout.
+     */
+    private val rtl: Boolean
+        get() = languageRtl || layoutDirection == LAYOUT_DIRECTION_RTL
+
     init {
         // The shadow blur needs a software layer to draw reliably on every device.
         setLayerType(LAYER_TYPE_SOFTWARE, null)
         isFocusable = true
         contentDescription = description
+    }
+
+    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        super.onLayout(changed, left, top, right, bottom)
+        Log.i(TAG, "slider direction: rtl=$rtl languageRtl=$languageRtl layoutRtl=${layoutDirection == LAYOUT_DIRECTION_RTL}")
     }
 
     override fun onDraw(canvas: Canvas) {
