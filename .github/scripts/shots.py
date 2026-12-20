@@ -161,6 +161,14 @@ def main(out_dir):
         back()
     step("settings", light_settings)
 
+    def light_battery():
+        open_settings()
+        tap_text("البطارية والتنبيهات")
+        screenshot(os.path.join(out_dir, "15-battery.png"))
+        back()
+        back()
+    step("battery", light_battery)
+
     subprocess.run(["adb", "shell", "cmd", "uimode", "night", "yes"], capture_output=True)
     time.sleep(3)
 
@@ -183,6 +191,14 @@ def main(out_dir):
         back()
         back()
     step("dark-settings", dark_settings)
+
+    def dark_battery():
+        open_settings()
+        tap_text("البطارية والتنبيهات")
+        screenshot(os.path.join(out_dir, "16-dark-battery.png"))
+        back()
+        back()
+    step("dark-battery", dark_battery)
 
     subprocess.run(["adb", "shell", "cmd", "uimode", "night", "no"], capture_output=True)
     time.sleep(2)
