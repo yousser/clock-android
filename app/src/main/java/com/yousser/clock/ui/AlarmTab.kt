@@ -8,6 +8,12 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.border
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -57,9 +63,10 @@ import kotlinx.coroutines.delay
 import java.time.ZonedDateTime
 
 @Composable
-fun AlarmTab(onMenu: () -> Unit) {
+fun AlarmTab(onMenu: () -> Unit, selected: Set<Int>, onSelectedChange: (Set<Int>) -> Unit, version: Int) {
     val ctx = LocalContext.current
-    var alarms by remember { mutableStateOf(Store.alarms(ctx)) }
+    var alarms by remember(version) { mutableStateOf(Store.alarms(ctx)) }
+    val selecting = selected.isNotEmpty()
     var sheetFor by remember { mutableStateOf<Alarm?>(null) }
     var sheetOpen by remember { mutableStateOf(false) }
     var now by remember { mutableStateOf(ZonedDateTime.now()) }
@@ -78,7 +85,15 @@ fun AlarmTab(onMenu: () -> Unit) {
 
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
-            Header("المنبه", onMenu) {}
+            if (selecting) {
+                SelectionHeader(
+                    count = selected.size,
+                    onClose = { onSelectedChange(emptySet()) },
+                    onSelectAll = { onSelectedChange(alarms.map { it.id }.toSet()) }
+                )
+            } else {
+                Header("المنبه", onMenu) {}
+            }
             Text(
                 text = subtitle,
                 modifier = Modifier.fillMaxWidth().padding(top = 36.dp, bottom = 28.dp),
@@ -93,6 +108,8 @@ fun AlarmTab(onMenu: () -> Unit) {
                 items(alarms, key = { it.id }) { a ->
                     AlarmCard(
                         alarm = a,
+                        selecting = selecting,
+                        selected = a.id in selected,
                         onToggle = {
                             val updated = a.copy(enabled = !a.enabled)
                             Store.upsertAlarm(ctx, updated)
@@ -100,14 +117,19 @@ fun AlarmTab(onMenu: () -> Unit) {
                             alarms = Store.alarms(ctx)
                         },
                         onClick = {
-                            sheetFor = a
-                            sheetOpen = true
-                        }
+                            if (selecting) {
+                                onSelectedChange(if (a.id in selected) selected - a.id else selected + a.id)
+                            } else {
+                                sheetFor = a
+                                sheetOpen = true
+                            }
+                        },
+                        onLongClick = { onSelectedChange(selected + a.id) }
                     )
                 }
             }
         }
-        RoundButton(
+        if (!selecting) RoundButton(
             onClick = {
                 sheetFor = null
                 sheetOpen = true
@@ -133,15 +155,35 @@ fun AlarmTab(onMenu: () -> Unit) {
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun AlarmCard(alarm: Alarm, onToggle: () -> Unit, onClick: () -> Unit) {
+private fun AlarmCard(
+    alarm: Alarm,
+    selecting: Boolean,
+    selected: Boolean,
+    onToggle: () -> Unit,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit
+) {
     val timeColor = if (alarm.enabled) Ink else Faint
     val sub = listOf(alarm.label, AlarmMath.repeatLabel(alarm.daysMask)).filter { it.isNotEmpty() }.joinToString(" · ")
-    Card(Modifier.clickable(onClick = onClick)) {
+    val ring = if (selected) Modifier.border(2.dp, Blue, RoundedCornerShape(18.dp)) else Modifier
+    Card(Modifier.then(ring).combinedClickable(onClick = onClick, onLongClick = onLongClick)) {
         Row(
             Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            if (selecting) {
+                Box(
+                    Modifier.size(26.dp)
+                        .background(if (selected) Blue else Color.Transparent, CircleShape)
+                        .border(2.dp, if (selected) Blue else Faint, CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (selected) Glyph("check", Color.White, Modifier.size(16.dp))
+                }
+                Spacer(Modifier.width(14.dp))
+            }
             Column(Modifier.weight(1f)) {
                 Text(
                     text = "${Fmt.two(alarm.hour)}:${Fmt.two(alarm.minute)}",
@@ -151,7 +193,45 @@ private fun AlarmCard(alarm: Alarm, onToggle: () -> Unit, onClick: () -> Unit) {
                 )
                 Text(text = sub, fontSize = 15.sp, color = if (alarm.enabled) Muted else Faint)
             }
-            ClockSwitch(checked = alarm.enabled, onChange = { onToggle() })
+            if (!selecting) ClockSwitch(checked = alarm.enabled, onChange = { onToggle() })
+        }
+    }
+}
+
+@Composable
+private fun SelectionHeader(count: Int, onClose: () -> Unit, onSelectAll: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().statusBarsPadding().padding(start = 12.dp, end = 12.dp, top = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        IconAction("close", onClose, "إلغاء التحديد")
+        Text(
+            text = "$count محدد",
+            modifier = Modifier.weight(1f).padding(start = 8.dp),
+            fontSize = 22.sp,
+            color = Ink
+        )
+        TextButton(onClick = onSelectAll) { Text("تحديد الكل", color = Blue, fontSize = 16.sp) }
+    }
+}
+
+/** Bottom bar shown in place of the navigation bar while alarms are selected. */
+@Composable
+fun DeleteBar(onDelete: () -> Unit) {
+    Column {
+        Box(Modifier.fillMaxWidth().height(1.dp).background(Divider))
+        Box(
+            Modifier.fillMaxWidth().background(Page).navigationBarsPadding().padding(vertical = 10.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Column(
+                Modifier.clickable(onClick = onDelete).padding(horizontal = 24.dp, vertical = 4.dp)
+                    .semantics { contentDescription = "حذف" },
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Glyph("trash", Color(0xFFD9534F), Modifier.size(26.dp))
+                Text("حذف", fontSize = 13.sp, color = Color(0xFFD9534F), fontWeight = FontWeight.Medium)
+            }
         }
     }
 }

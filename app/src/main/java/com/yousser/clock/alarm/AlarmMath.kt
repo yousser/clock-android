@@ -52,6 +52,35 @@ object AlarmMath {
         else -> "دقيقة"
     }
 
+    /** How long before a ring the pre-ring notification appears. */
+    const val PRE_RING_MINUTES = 10L
+
+    /**
+     * When the pre-ring notification should be posted for a ring at [triggerMs], or null when that
+     * moment is already past (the notification would be late, so it is not shown).
+     */
+    fun preRingAt(triggerMs: Long, nowMs: Long, leadMinutes: Long = PRE_RING_MINUTES): Long? {
+        val at = triggerMs - leadMinutes * 60_000L
+        return if (at > nowMs) at else null
+    }
+
+    /** The member may snooze while the snoozes used in this ring are below the limit. */
+    fun snoozeAllowed(used: Int, limit: Int): Boolean = used < limit
+
+    /** True when the member skipped exactly this occurrence (0 means nothing skipped). */
+    fun isSkipped(skippedTriggerMs: Long, triggerMs: Long): Boolean =
+        skippedTriggerMs != 0L && skippedTriggerMs == triggerMs
+
+    /**
+     * Volume fraction for step [step] of [steps] in the rising-volume ramp. It starts at 10% of
+     * [target] and reaches [target] on the last step.
+     */
+    fun risingVolume(step: Int, steps: Int, target: Float): Float {
+        if (steps <= 0) return target.coerceIn(0f, 1f)
+        val t = (step.coerceIn(0, steps)).toFloat() / steps
+        return (target * (0.1f + 0.9f * t)).coerceIn(0f, 1f)
+    }
+
     fun repeatLabel(daysMask: Int): String = when (daysMask) {
         0 -> "مرة"
         ALL_DAYS -> "يومياً"

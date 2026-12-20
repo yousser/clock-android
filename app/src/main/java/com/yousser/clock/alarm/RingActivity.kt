@@ -3,6 +3,7 @@ package com.yousser.clock.alarm
 import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
+import android.view.KeyEvent
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -55,6 +56,7 @@ class RingActivity : ComponentActivity() {
                     RingScreen(
                         kind = kind,
                         alarmId = alarmId,
+                        snoozeLeft = snoozeLeft(),
                         onSnooze = { snooze() },
                         onDismiss = { dismiss() }
                     )
@@ -74,16 +76,37 @@ class RingActivity : ComponentActivity() {
     }
 
     private fun applyLockScreenFlags() {
+        // The setting decides whether the ring screen may appear over the lock screen.
+        val lock = Store.lockScreenOn(this)
         if (Build.VERSION.SDK_INT >= 27) {
-            setShowWhenLocked(true)
-            setTurnScreenOn(true)
-        } else {
+            setShowWhenLocked(lock)
+            setTurnScreenOn(lock)
+        } else if (lock) {
             @Suppress("DEPRECATION")
             window.addFlags(
                 android.view.WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or
                     android.view.WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON
             )
         }
+    }
+
+    private fun snoozeLeft(): Boolean =
+        kind == RingService.KIND_ALARM && alarmId >= 0 &&
+            AlarmMath.snoozeAllowed(Store.snoozesUsed(this), Store.snoozeLimit(this))
+
+    /** Volume keys do what the member chose in extra alarm settings while the ring screen is up. */
+    override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
+        if (keyCode == KeyEvent.KEYCODE_VOLUME_UP || keyCode == KeyEvent.KEYCODE_VOLUME_DOWN) {
+            when (Store.volumeKeyAction(this)) {
+                Store.VOLUME_SNOOZE -> { snooze(); return true }
+                Store.VOLUME_STOP -> { dismiss(); return true }
+                Store.VOLUME_MUTE -> {
+                    startService(Intent(this, RingService::class.java).setAction(RingService.ACTION_MUTE))
+                    return true
+                }
+            }
+        }
+        return super.onKeyDown(keyCode, event)
     }
 
     private fun stopService() {
@@ -98,7 +121,8 @@ class RingActivity : ComponentActivity() {
     }
 
     private fun snooze() {
-        if (kind == RingService.KIND_ALARM && alarmId >= 0) {
+        if (snoozeLeft()) {
+            Store.setSnoozesUsed(this, Store.snoozesUsed(this) + 1)
             Scheduler.snooze(this, alarmId, Store.snoozeMinutes(this))
         }
         stopService()
@@ -107,7 +131,7 @@ class RingActivity : ComponentActivity() {
 }
 
 @Composable
-private fun RingScreen(kind: String, alarmId: Int, onSnooze: () -> Unit, onDismiss: () -> Unit) {
+private fun RingScreen(kind: String, alarmId: Int, snoozeLeft: Boolean, onSnooze: () -> Unit, onDismiss: () -> Unit) {
     val alarm = Store.alarm(androidx.compose.ui.platform.LocalContext.current, alarmId)
     val now = Date()
     Surface(modifier = Modifier.fillMaxSize(), color = Color(0xFF1E1F24)) {
@@ -138,7 +162,7 @@ private fun RingScreen(kind: String, alarmId: Int, onSnooze: () -> Unit, onDismi
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                if (kind == RingService.KIND_ALARM) {
+                if (kind == RingService.KIND_ALARM && snoozeLeft) {
                     Button(
                         onClick = onSnooze,
                         modifier = Modifier.weight(1f).height(64.dp),

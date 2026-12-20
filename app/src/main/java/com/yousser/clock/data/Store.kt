@@ -62,7 +62,15 @@ data class TimerState(
 object Store {
     private const val PREFS = "clock_store"
     const val DEFAULT_SILENCE_MINUTES = 10
-    const val DEFAULT_SNOOZE_MINUTES = 5
+    const val DEFAULT_SNOOZE_MINUTES = 10
+    const val DEFAULT_SNOOZE_LIMIT = 3
+    const val VOLUME_SNOOZE = "snooze"
+    const val VOLUME_STOP = "stop"
+    const val VOLUME_MUTE = "mute"
+    const val VOLUME_NONE = "none"
+    val SILENCE_CHOICES = listOf(1, 5, 10, 15, 20, 25, 30)
+    val SNOOZE_CHOICES = listOf(5, 10, 15, 20, 25, 30)
+    val SNOOZE_LIMIT_CHOICES = listOf(1, 2, 3, 5, 10)
     private val DEFAULT_CITIES = listOf("Asia/Riyadh", "Africa/Casablanca")
 
     private fun prefs(ctx: Context) = ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -212,6 +220,81 @@ object Store {
     }
 
     fun snoozeMinutes(ctx: Context): Int = prefs(ctx).getInt("snooze_minutes", DEFAULT_SNOOZE_MINUTES)
+
+    /** How many times the member may snooze one ring before the snooze button disappears. */
+    fun snoozeLimit(ctx: Context): Int = prefs(ctx).getInt("snooze_limit", DEFAULT_SNOOZE_LIMIT)
+
+    fun setSnoozeLimit(ctx: Context, n: Int) {
+        prefs(ctx).edit().putInt("snooze_limit", n).apply()
+    }
+
+    /** Snoozes used in the current ring; reset each time a new alarm fires. */
+    fun snoozesUsed(ctx: Context): Int = prefs(ctx).getInt("snoozes_used", 0)
+
+    fun setSnoozesUsed(ctx: Context, n: Int) {
+        prefs(ctx).edit().putInt("snoozes_used", n).apply()
+    }
+
+    fun ringVolumePercent(ctx: Context): Int = prefs(ctx).getInt("ring_volume", 100)
+
+    fun setRingVolumePercent(ctx: Context, percent: Int) {
+        prefs(ctx).edit().putInt("ring_volume", percent.coerceIn(0, 100)).apply()
+    }
+
+    /** Ring volume climbs slowly from quiet to the chosen level. */
+    fun risingVolumeOn(ctx: Context): Boolean = prefs(ctx).getBoolean("rising_volume", true)
+
+    fun setRisingVolumeOn(ctx: Context, on: Boolean) {
+        prefs(ctx).edit().putBoolean("rising_volume", on).apply()
+    }
+
+    /** Global vibration switch; an alarm vibrates only when this and its own switch are on. */
+    fun vibrateOn(ctx: Context): Boolean = prefs(ctx).getBoolean("vibrate_on", true)
+
+    fun setVibrateOn(ctx: Context, on: Boolean) {
+        prefs(ctx).edit().putBoolean("vibrate_on", on).apply()
+    }
+
+    /** Notification shown a few minutes before an alarm rings, with a skip button. */
+    fun preRingOn(ctx: Context): Boolean = prefs(ctx).getBoolean("pre_ring_on", true)
+
+    fun setPreRingOn(ctx: Context, on: Boolean) {
+        prefs(ctx).edit().putBoolean("pre_ring_on", on).apply()
+    }
+
+    /** Whether ring screen and ring notification may show on the lock screen. */
+    fun lockScreenOn(ctx: Context): Boolean = prefs(ctx).getBoolean("lock_screen_on", true)
+
+    fun setLockScreenOn(ctx: Context, on: Boolean) {
+        prefs(ctx).edit().putBoolean("lock_screen_on", on).apply()
+    }
+
+    /** What the volume keys do while an alarm rings: VOLUME_SNOOZE, VOLUME_STOP, VOLUME_MUTE or VOLUME_NONE. */
+    fun volumeKeyAction(ctx: Context): String = prefs(ctx).getString("volume_key_action", VOLUME_SNOOZE) ?: VOLUME_SNOOZE
+
+    fun setVolumeKeyAction(ctx: Context, action: String) {
+        prefs(ctx).edit().putString("volume_key_action", action).apply()
+    }
+
+    /** Default alarm tone for alarms without their own tone; null means the system alarm tone. */
+    fun alarmRingtone(ctx: Context): String? = prefs(ctx).getString("alarm_ringtone", null)
+
+    fun setAlarmRingtone(ctx: Context, uri: String?) {
+        prefs(ctx).edit().putString("alarm_ringtone", uri).apply()
+    }
+
+    fun timerRingtone(ctx: Context): String? = prefs(ctx).getString("timer_ringtone", null)
+
+    fun setTimerRingtone(ctx: Context, uri: String?) {
+        prefs(ctx).edit().putString("timer_ringtone", uri).apply()
+    }
+
+    /** Trigger time (epoch ms) of the occurrence the member skipped from the pre-ring notification; 0 when none. */
+    fun skippedTrigger(ctx: Context, alarmId: Int): Long = prefs(ctx).getLong("skip_$alarmId", 0L)
+
+    fun setSkippedTrigger(ctx: Context, alarmId: Int, triggerMs: Long) {
+        prefs(ctx).edit().putLong("skip_$alarmId", triggerMs).apply()
+    }
 
     fun setSnoozeMinutes(ctx: Context, minutes: Int) {
         prefs(ctx).edit().putInt("snooze_minutes", minutes).apply()
