@@ -362,7 +362,8 @@ private fun LinearLayout.volumeRow(initial: Int) {
     val appContext = context
     // One explicit direction from the chosen language: Arabic (and the other right-to-left languages)
     // start at the right edge. The slider draws its own track, fill and thumb from this one flag.
-    val rtl = isRtlLanguage(appContext.resources.configuration)
+    val config = appContext.resources.configuration
+    val rtl = isRtlLanguage(config) || config.layoutDirection == View.LAYOUT_DIRECTION_RTL
     val slider = VolumeSlider(appContext, rtl, (initial - 10).coerceIn(0, 90), "مستوى صوت نغمة الرنين") { progress ->
         Store.setRingVolumePercent(appContext, progress + 10)
     }
