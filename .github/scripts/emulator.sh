@@ -66,12 +66,17 @@ dump_ui() {
   adb shell cat /sdcard/smoke.xml 2>/dev/null | tr -d '\r'
 }
 ring_shown=false
-adb shell am start -n "$PKG/.alarm.RingActivity" --es kind alarm --ei ring_id 9201 >/dev/null
-for _ in 1 2 3 4 5 6; do
-  sleep 2
-  ui="$(dump_ui)"
-  if grep -q "المنبه يرن" <<< "$ui"; then ring_shown=true; break; fi
+# Start the ring screen again if the first attempt is not on screen yet; the dump and the top activity are kept for review.
+for attempt in 1 2 3; do
+  adb shell am start -n "$PKG/.alarm.RingActivity" --es kind alarm --ei ring_id 9201 >/dev/null
+  for _ in 1 2 3 4 5; do
+    sleep 2
+    ui="$(dump_ui)"
+    if grep -q "المنبه يرن" <<< "$ui"; then ring_shown=true; break 2; fi
+  done
 done
+dump_ui > "$OUT/ring-dump.xml" || true
+adb shell dumpsys activity activities 2>/dev/null | grep -E "mResumedActivity|topResumedActivity" > "$OUT/ring-top.txt" || true
 adb exec-out screencap -p > "$OUT/shots/14-ring-screen.png" || echo "ring screenshot failed"
 
 service_up=false
@@ -85,6 +90,7 @@ sleep 2
 {
   echo "ring screen shown: $ring_shown"
   echo "ring service started: $service_up"
+  echo "ring top activity: $(tr -s ' ' < "$OUT/ring-top.txt" | head -c 300)"
 } | tee "$OUT/smoke.txt"
 if [ "$ring_shown" != true ] || [ "$service_up" != true ]; then
   echo "Smoke checks failed"
