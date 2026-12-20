@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -68,7 +69,7 @@ fun SettingsScreen(onBack: () -> Unit, onHelp: () -> Unit, onExtra: () -> Unit) 
     }
 
     Column(
-        Modifier.fillMaxWidth().background(Page).statusBarsPadding().navigationBarsPadding()
+        Modifier.fillMaxSize().background(Page).statusBarsPadding().navigationBarsPadding()
             .verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp)
     ) {
         PageHeader("الإعدادات", onBack)
@@ -132,7 +133,7 @@ fun ExtraSettingsScreen(onBack: () -> Unit) {
     var lock by rememberSaveable { mutableStateOf(Store.lockScreenOn(ctx)) }
 
     Column(
-        Modifier.fillMaxWidth().background(Page).statusBarsPadding().navigationBarsPadding()
+        Modifier.fillMaxSize().background(Page).statusBarsPadding().navigationBarsPadding()
             .verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp)
     ) {
         PageHeader("إعدادات التنبيهات الإضافية", onBack)

@@ -19,6 +19,8 @@ class AlarmReceiver : BroadcastReceiver() {
                 val id = intent.getIntExtra(Scheduler.EXTRA_ID, -1)
                 val snooze = intent.getBooleanExtra(Scheduler.EXTRA_SNOOZE, false)
                 val alarm = Store.alarm(context, id)
+                // A snooze of an alarm deleted in the meantime does not ring.
+                if (snooze && alarm == null) return
                 if (!snooze) {
                     if (alarm == null || !alarm.enabled) return
                     // A fresh ring starts with all snoozes available again.

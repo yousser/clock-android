@@ -11,7 +11,7 @@ on:
       tag:
         description: 'Release tag to attach to'
         required: true
-        default: 'v0.1.2'
+        default: 'v0.1.3'
 
 permissions:
   contents: write
@@ -36,8 +36,8 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ inputs.tag }}
         run: |
-          gh release upload "$TAG" -R "$GITHUB_REPOSITORY" --clobber \
-            release/apks/clock-android-0.1.2.apk \
+          gh release upload "$TAG" -R "$GITHUB_REPOSITORY" \
+            release/apks/clock-android-${TAG#v}.apk \
             release/screenshots/shots/*.png \
             release/screenshots/compare/*.png
           gh release view "$TAG" -R "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name'

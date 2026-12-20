@@ -47,7 +47,9 @@ data class StopwatchState(
     val accumulatedMs: Long = 0L,
     /** SystemClock.elapsedRealtime() when the current run started. */
     val startedAtElapsed: Long = 0L,
-    val laps: List<Long> = emptyList()
+    val laps: List<Long> = emptyList(),
+    /** Wall time minus elapsed time at the start of the run (see StopwatchMath); 0 when unknown. */
+    val bootWallAtStart: Long = 0L
 )
 
 enum class TimerMode { IDLE, RUNNING, PAUSED }
@@ -77,14 +79,40 @@ object Store {
 
     // ---- alarms ----
 
+    /** Result of reading the stored alarm list. [damaged] is true when some entries could not be read. */
+    data class AlarmRead(val alarms: List<Alarm>, val damaged: Boolean)
+
+    /**
+     * Reads the alarm list from its stored JSON. A broken entry is skipped and the others are kept,
+     * so one bad entry never wipes the whole list.
+     */
+    fun parseAlarms(raw: String?): AlarmRead {
+        if (raw == null) return AlarmRead(emptyList(), false)
+        val arr = try {
+            JSONArray(raw)
+        } catch (e: Exception) {
+            return AlarmRead(emptyList(), true)
+        }
+        var damaged = false
+        val list = ArrayList<Alarm>(arr.length())
+        for (i in 0 until arr.length()) {
+            try {
+                list.add(Alarm.fromJson(arr.getJSONObject(i)))
+            } catch (e: Exception) {
+                damaged = true
+            }
+        }
+        return AlarmRead(list, damaged)
+    }
+
     fun alarms(ctx: Context): List<Alarm> {
         val raw = prefs(ctx).getString("alarms", null) ?: return emptyList()
-        return try {
-            val arr = JSONArray(raw)
-            (0 until arr.length()).map { Alarm.fromJson(arr.getJSONObject(it)) }
-        } catch (e: Exception) {
-            emptyList()
+        val read = parseAlarms(raw)
+        if (read.damaged) {
+            // Keep the original text so nothing is lost when the list is saved again.
+            prefs(ctx).edit().putString("alarms_backup", raw).apply()
         }
+        return read.alarms
     }
 
     fun saveAlarms(ctx: Context, list: List<Alarm>) {
@@ -141,7 +169,8 @@ object Store {
                 running = o.optBoolean("running", false),
                 accumulatedMs = o.optLong("acc", 0L),
                 startedAtElapsed = o.optLong("start", 0L),
-                laps = list
+                laps = list,
+                bootWallAtStart = o.optLong("boot", 0L)
             )
         } catch (e: Exception) {
             StopwatchState()
@@ -155,6 +184,7 @@ object Store {
             .put("running", s.running)
             .put("acc", s.accumulatedMs)
             .put("start", s.startedAtElapsed)
+            .put("boot", s.bootWallAtStart)
             .put("laps", laps)
         prefs(ctx).edit().putString("stopwatch", o.toString()).apply()
     }

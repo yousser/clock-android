@@ -55,12 +55,19 @@ jobs:
             export ANDROID_KEYSTORE_PATH="$RUNNER_TEMP/release.p12"
           fi
           gradle --no-daemon assembleRelease
+          VERSION=$(sed -n "s/^ *versionName '\([^']*\)'.*/\1/p" app/build.gradle | head -n 1)
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            test "$GITHUB_REF_NAME" = "v$VERSION" || { echo "Tag $GITHUB_REF_NAME does not match versionName $VERSION"; exit 1; }
+          fi
           mkdir -p stage
-          cp app/build/outputs/apk/release/app-release.apk stage/clock-android-0.1.2.apk
+          cp app/build/outputs/apk/release/app-release.apk "stage/clock-android-$VERSION.apk"
           cp app/build/outputs/apk/debug/app-debug.apk stage/app-debug.apk
           cp app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk stage/app-debug-androidTest.apk
-          "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --verbose --print-certs stage/clock-android-0.1.2.apk | tee "$RUNNER_TEMP/certs.txt"
+          "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --verbose --print-certs "stage/clock-android-$VERSION.apk" | tee "$RUNNER_TEMP/certs.txt"
           grep -q "Verified using v2 scheme (APK Signature Scheme v2): true" "$RUNNER_TEMP/certs.txt"
+          # The release key must be the one the members installed before (same signing certificate).
+          grep -q "certificate SHA-256 digest: 12f9c1d715ea71159a6a0ec09584de242527068b7e6c46bc0a4f3463f8a558e6" "$RUNNER_TEMP/certs.txt"
 
       - name: Upload APKs
         uses: actions/upload-artifact@v4
@@ -99,7 +106,11 @@ jobs:
         run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost || true
 
       - name: Install Pillow
-        run: python3 -m pip install --quiet pillow
+        # A virtualenv, because the check scripts run with python3 -I (no user site packages).
+        run: |
+          python3 -m venv "$HOME/pixel-venv"
+          "$HOME/pixel-venv/bin/pip" install --quiet pillow
+          "$HOME/pixel-venv/bin/python" -c "import PIL; print('Pillow', PIL.__version__)"
 
       - name: Install emulator and system image
         run: |
@@ -172,12 +183,12 @@ jobs:
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          name: v0.1.2
+          name: ${{ github.ref_name }}
           tag_name: ${{ github.ref_name }}
           files: |
-            release/clock-android-0.1.2.apk
+            release/clock-android-*.apk
             release/screenshots/shots/*.png
             release/screenshots/compare/*.png
           body: |
             Android alarm, world clock, stopwatch and timer app (الساعة).
-            APK: clock-android-0.1.2.apk (signed). Screenshots and side-by-side comparisons with the design are attached.
+            APK: clock-android-${{ github.ref_name }}.apk (signed; the file name carries the tag without the v). Screenshots and side-by-side comparisons with the design are attached.

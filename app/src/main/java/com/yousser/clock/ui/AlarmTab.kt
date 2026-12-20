@@ -301,7 +301,8 @@ private fun AlarmSheet(editing: Alarm?, onDismiss: () -> Unit) {
                         id = editing?.id ?: Store.newAlarmId(ctx),
                         hour = hour,
                         minute = minute,
-                        enabled = true,
+                        // Editing keeps the alarm's on/off state; only a new alarm starts on.
+                        enabled = editing?.enabled ?: true,
                         daysMask = days,
                         ringtone = ringtone.ifEmpty { null },
                         vibrate = vibrate,

@@ -26,12 +26,19 @@ object Scheduler {
 
     private fun alarmManager(ctx: Context) = ctx.getSystemService(AlarmManager::class.java)
 
+    /** Request code of the snooze PendingIntent for an alarm. */
+    fun snoozeRequestCode(id: Int): Int = SNOOZE_REQUEST_OFFSET + id
+
+    /** Every request code an alarm can own: its ring, its snooze and its pre-ring notification. */
+    fun pendingRequestCodes(id: Int): List<Int> =
+        listOf(id, snoozeRequestCode(id), PRE_RING_REQUEST_OFFSET + id)
+
     private fun fireIntent(ctx: Context, id: Int, snooze: Boolean): PendingIntent {
         val intent = Intent(ctx, AlarmReceiver::class.java)
             .setAction(ACTION_FIRE)
             .putExtra(EXTRA_ID, id)
             .putExtra(EXTRA_SNOOZE, snooze)
-        val request = if (snooze) SNOOZE_REQUEST_OFFSET + id else id
+        val request = if (snooze) snoozeRequestCode(id) else id
         return PendingIntent.getBroadcast(
             ctx, request, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
@@ -82,9 +89,11 @@ object Scheduler {
         }
     }
 
+    /** Cancels the alarm, its pre-ring notification and a pending snooze of it. */
     fun cancel(ctx: Context, id: Int) {
         cancelPreRing(ctx, id)
         alarmManager(ctx).cancel(fireIntent(ctx, id, snooze = false))
+        alarmManager(ctx).cancel(fireIntent(ctx, id, snooze = true))
     }
 
     private fun cancelPreRing(ctx: Context, id: Int) {
