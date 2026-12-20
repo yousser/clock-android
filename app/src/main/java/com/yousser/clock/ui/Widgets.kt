@@ -4,9 +4,17 @@ import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.ColorFilter
 import android.graphics.Paint
+import android.graphics.PixelFormat
+import android.graphics.RadialGradient
+import android.graphics.Rect
+import android.graphics.Shader
 import android.graphics.Typeface
+import android.graphics.drawable.ClipDrawable
+import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.LayerDrawable
 import android.graphics.drawable.RippleDrawable
 import android.util.TypedValue
 import android.view.Gravity
@@ -75,6 +83,79 @@ fun Context.roundedDp(color: Int, radiusDp: Int): GradientDrawable = rounded(col
 fun circle(color: Int): GradientDrawable = GradientDrawable().apply {
     shape = GradientDrawable.OVAL
     setColor(color)
+}
+
+/**
+ * Slider track: a 6dp bar, grey for the unfilled part and blue for the filled part.
+ * The filled part grows from the start edge, so in Arabic it runs from the right.
+ */
+fun sliderTrack(ctx: Context): LayerDrawable {
+    val radius = ctx.dpF(3f)
+    val height = ctx.dp(6)
+    val off = GradientDrawable().apply { cornerRadius = radius; setColor(TrackOff) }
+    val on = GradientDrawable().apply { cornerRadius = radius; setColor(Blue) }
+    return LayerDrawable(arrayOf<Drawable>(off, ClipDrawable(on, Gravity.START, ClipDrawable.HORIZONTAL))).apply {
+        setLayerHeight(0, height)
+        setLayerHeight(1, height)
+        setId(0, android.R.id.background)
+        setId(1, android.R.id.progress)
+    }
+}
+
+/**
+ * Slider thumb: a white 22dp disc with a 2dp accent ring and a soft shadow under it.
+ * Drawn by hand because a SeekBar thumb gets no elevation of its own. The drawable is
+ * bigger than the disc by the shadow margin, so the shadow is not clipped.
+ */
+class SliderThumb(ctx: Context) : Drawable() {
+    private val discRadius = ctx.dpF(11f)
+    private val ringWidth = ctx.dpF(2f)
+    private val shadowSpread = ctx.dpF(4f)
+    private val shadowDrop = ctx.dpF(1f)
+    private val side = ((discRadius + shadowSpread + shadowDrop) * 2).toInt()
+    private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL; color = Color.WHITE }
+    private val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = ringWidth
+        color = if (Theme.dark) BlueText else Blue
+    }
+    private val shadow = Paint(Paint.ANTI_ALIAS_FLAG)
+
+    override fun onBoundsChange(bounds: Rect) {
+        super.onBoundsChange(bounds)
+        val outer = discRadius + shadowSpread
+        // Dark shadow fading out from the disc edge to the outer radius.
+        shadow.shader = RadialGradient(
+            bounds.exactCenterX(), bounds.exactCenterY() + shadowDrop, outer,
+            intArrayOf(0x66000000, 0x66000000, 0x00000000),
+            floatArrayOf(0f, discRadius / outer, 1f),
+            Shader.TileMode.CLAMP,
+        )
+    }
+
+    override fun draw(canvas: Canvas) {
+        val cx = bounds.exactCenterX()
+        val cy = bounds.exactCenterY()
+        canvas.drawCircle(cx, cy + shadowDrop, discRadius + shadowSpread, shadow)
+        canvas.drawCircle(cx, cy, discRadius, fill)
+        canvas.drawCircle(cx, cy, discRadius - ringWidth / 2, ring)
+    }
+
+    override fun getIntrinsicWidth(): Int = side
+    override fun getIntrinsicHeight(): Int = side
+    override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
+
+    override fun setAlpha(alpha: Int) {
+        fill.alpha = alpha
+        ring.alpha = alpha
+        shadow.alpha = alpha
+    }
+
+    override fun setColorFilter(colorFilter: ColorFilter?) {
+        fill.colorFilter = colorFilter
+        ring.colorFilter = colorFilter
+        shadow.colorFilter = colorFilter
+    }
 }
 
 /** Linear layout parameters in dp. */

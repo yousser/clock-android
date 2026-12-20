@@ -4,8 +4,6 @@ import android.app.AlertDialog
 import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
-import android.content.res.ColorStateList
-import android.graphics.Color
 import android.media.RingtoneManager
 import android.net.Uri
 import android.os.Build
@@ -366,9 +364,10 @@ private fun LinearLayout.volumeRow(initial: Int) {
     val bar = SeekBar(context).apply {
         max = 90
         progress = (initial - 10).coerceIn(0, 90)
-        progressTintList = ColorStateList.valueOf(Blue)
-        progressBackgroundTintList = ColorStateList.valueOf(TrackOff)
-        thumbTintList = ColorStateList.valueOf(Color.WHITE)
+        setProgressDrawable(sliderTrack(appContext))
+        setThumb(SliderThumb(appContext))
+        // The thumb is 32dp with its shadow; an 11dp offset keeps the 22dp disc at the track ends.
+        setThumbOffset(appContext.dp(11))
         setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(seekBar: SeekBar, progress: Int, fromUser: Boolean) {
                 if (fromUser) Store.setRingVolumePercent(appContext, progress + 10)

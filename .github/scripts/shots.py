@@ -85,6 +85,37 @@ def tap_node(node):
     time.sleep(1.5)
 
 
+def slider_at(from_right):
+    """Taps the ring volume slider so the thumb sits at a fraction of the track, counted from the
+    right edge (the layout is right-to-left). 0 is the minimum, 1 the maximum."""
+    root = dump_nodes()
+    node = next((n for n in root.iter("node") if n.get("class") == "android.widget.SeekBar"), None)
+    if node is None:
+        raise SystemExit("slider not shown")
+    m = re.match(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", node.get("bounds"))
+    x1, y1, x2, y2 = map(int, m.groups())
+    x = round(x2 - 3 - (x2 - x1 - 6) * from_right)
+    adb("shell", "input", "tap", str(x), str((y1 + y2) // 2))
+    time.sleep(1.5)
+
+
+def slider_shots(out_dir, prefix):
+    """Mid and minimum volume shots of the slider, then back to the maximum the app starts with."""
+    try:
+        slider_at(0.5)
+        screenshot(os.path.join(out_dir, f"{prefix}-mid.png"))
+        slider_at(0.0)
+        screenshot(os.path.join(out_dir, f"{prefix}-min.png"))
+    except (SystemExit, subprocess.CalledProcessError) as exc:
+        # Reported and skipped, so the settings pages still get their back-navigation.
+        print(f"slider shots {prefix} failed: {exc}")
+    finally:
+        try:
+            slider_at(1.0)
+        except (SystemExit, subprocess.CalledProcessError) as exc:
+            print(f"slider reset failed: {exc}")
+
+
 def long_press_node(node):
     x, y = center(node.get("bounds"))
     adb("shell", "input", "swipe", str(x), str(y), str(x), str(y), "900")
@@ -174,6 +205,7 @@ def main(out_dir):
     def light_settings():
         open_settings()
         screenshot(os.path.join(out_dir, "7-settings.png"))
+        slider_shots(out_dir, "7b-settings-slider")
         tap_text("إعدادات التنبيهات الإضافية")
         screenshot(os.path.join(out_dir, "8-extra-settings.png"))
         back()
@@ -205,6 +237,7 @@ def main(out_dir):
     def dark_settings():
         open_settings()
         screenshot(os.path.join(out_dir, "11-dark-settings.png"))
+        slider_shots(out_dir, "11b-dark-settings-slider")
         tap_text("إعدادات التنبيهات الإضافية")
         screenshot(os.path.join(out_dir, "12-dark-extra-settings.png"))
         back()
