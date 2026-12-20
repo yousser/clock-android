@@ -88,7 +88,8 @@ dump_ui() {
 ring_shown=false
 # Start the ring screen again if the first attempt is not on screen yet; the dump and the top activity are kept for review.
 for attempt in 1 2 3; do
-  adb shell am start -n "$PKG/.alarm.RingActivity" --es kind alarm --ei ring_id 9201 >/dev/null
+  # The ring screen is not exported, so it is started as the app itself (debug build), not from the shell.
+  adb shell run-as "$PKG" am start -n "$PKG/.alarm.RingActivity" --es kind alarm --ei ring_id 9201 >/dev/null
   for _ in 1 2 3 4 5; do
     sleep 2
     ui="$(dump_ui)"
