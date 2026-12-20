@@ -365,7 +365,8 @@ private fun LinearLayout.volumeRow(initial: Int) {
     bar.apply {
         // Pin the direction on the SeekBar itself: the framework places the thumb with this direction,
         // and the track reads it back, so fill and thumb cannot resolve differently from an LTR ancestor.
-        layoutDirection = appContext.resources.configuration.layoutDirection
+        // Arabic (and the other right-to-left languages) get RTL: the slider starts at the right edge.
+        layoutDirection = if (isRtlLanguage(appContext.resources.configuration)) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
         max = 90
         progress = (initial - 10).coerceIn(0, 90)
         progressDrawable = SliderTrack(appContext, bar)
@@ -385,6 +386,11 @@ private fun LinearLayout.volumeRow(initial: Int) {
         // 48dp tall slider, 4dp above and 16dp below: room before the next row.
         addView(bar, llp(MATCH, 48, t = 4, b = 16))
     }
+}
+
+private fun isRtlLanguage(config: android.content.res.Configuration): Boolean {
+    val language = if (config.locales.isEmpty) "" else config.locales[0].language
+    return language in setOf("ar", "fa", "he", "iw", "ur")
 }
 
 private fun volumeKeyLabel(action: String): String = when (action) {
