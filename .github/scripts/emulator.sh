@@ -76,7 +76,10 @@ for attempt in 1 2 3; do
   done
 done
 dump_ui > "$OUT/ring-dump.xml" || true
-adb shell dumpsys activity activities 2>/dev/null | grep -E "mResumedActivity|topResumedActivity" > "$OUT/ring-top.txt" || true
+{
+  adb shell dumpsys activity activities 2>/dev/null | grep -E "mResumedActivity|topResumedActivity"
+  adb shell dumpsys window 2>/dev/null | grep -E "mCurrentFocus|mFocusedApp"
+} > "$OUT/ring-top.txt" || true
 adb exec-out screencap -p > "$OUT/shots/14-ring-screen.png" || echo "ring screenshot failed"
 
 service_up=false
@@ -93,6 +96,8 @@ sleep 2
   echo "ring top activity: $(tr -s ' ' < "$OUT/ring-top.txt" | head -c 300)"
 } | tee "$OUT/smoke.txt"
 if [ "$ring_shown" != true ] || [ "$service_up" != true ]; then
+  # Keep the log for review before failing, so the cause is visible in the artifacts.
+  adb logcat -d > "$OUT/logcat.txt" 2>/dev/null || true
   echo "Smoke checks failed"
   exit 1
 fi
