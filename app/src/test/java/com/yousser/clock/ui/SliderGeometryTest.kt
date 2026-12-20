@@ -47,9 +47,9 @@ class SliderGeometryTest {
 
     @Test
     fun valuesOutsideTheTrackAreClamped() {
-        assertEquals(1f, SliderGeometry.fractionForX(-50f, 0f, 100f, rtl = false), 0.001f)
-        assertEquals(0f, SliderGeometry.fractionForX(250f, 0f, 100f, rtl = false), 0.001f)
-        assertEquals(0f, SliderGeometry.thumbX(-1f, 0f, 100f, rtl = true) - 100f, 0.001f)
+        assertEquals(0f, SliderGeometry.fractionForX(-50f, 0f, 100f, rtl = false), 0.001f)
+        assertEquals(1f, SliderGeometry.fractionForX(250f, 0f, 100f, rtl = false), 0.001f)
+        assertEquals(100f, SliderGeometry.thumbX(-1f, 0f, 100f, rtl = true), 0.001f)
     }
 
     @Test
