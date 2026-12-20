@@ -112,6 +112,12 @@ def tap_text(text, desc=None):
     tap_node(node)
 
 
+def leave_selection():
+    """The system back key clears the multi-select bar; the settings steps need the normal top bar back."""
+    subprocess.run(["adb", "shell", "input", "keyevent", "KEYCODE_BACK"], capture_output=True)
+    time.sleep(1.5)
+
+
 def open_settings():
     tap_text(None, desc="القائمة")
     tap_text("الإعدادات")
@@ -143,6 +149,7 @@ def main(out_dir):
         tap_text("المنبه")
         long_press_node(seed_alarm_node())
         screenshot(os.path.join(out_dir, "6-multi-select.png"))
+        leave_selection()
     step("multi-select", multi_select)
 
     def light_settings():
@@ -165,6 +172,7 @@ def main(out_dir):
     def dark_multi_select():
         long_press_node(seed_alarm_node())
         screenshot(os.path.join(out_dir, "10-dark-multi-select.png"))
+        leave_selection()
     step("dark-multi-select", dark_multi_select)
 
     def dark_settings():
