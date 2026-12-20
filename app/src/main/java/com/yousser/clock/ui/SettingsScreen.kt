@@ -363,9 +363,11 @@ private fun LinearLayout.volumeRow(initial: Int) {
     val appContext = context
     val bar = SeekBar(context)
     bar.apply {
+        // Pin the direction on the SeekBar itself: the framework places the thumb with this direction,
+        // and the track reads it back, so fill and thumb cannot resolve differently from an LTR ancestor.
+        layoutDirection = appContext.resources.configuration.layoutDirection
         max = 90
         progress = (initial - 10).coerceIn(0, 90)
-        // The track reads this SeekBar's own layout direction and thumb, so the fill always agrees with the thumb.
         progressDrawable = SliderTrack(appContext, bar)
         setThumb(SliderThumb(appContext))
         // The thumb is 32dp with its shadow; an 11dp offset keeps the 22dp disc at the track ends.
