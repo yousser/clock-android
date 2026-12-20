@@ -1,191 +1,351 @@
 package com.yousser.clock.ui
 
+import android.app.AlertDialog
+import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
+import android.content.res.ColorStateList
+import android.graphics.Color
 import android.media.RingtoneManager
 import android.net.Uri
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import android.os.Build
+import android.os.PowerManager
+import android.provider.Settings
+import android.view.View
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.SeekBar
+import android.widget.TextView
 import com.yousser.clock.alarm.AlarmMath
 import com.yousser.clock.alarm.Scheduler
 import com.yousser.clock.data.Store
 
-/** Settings opened from the three-dot button. Every row writes to Store straight away. */
-@Composable
-fun SettingsScreen(onBack: () -> Unit, onHelp: () -> Unit, onExtra: () -> Unit) {
-    val ctx = LocalContext.current
-    var wheelSound by rememberSaveable { mutableStateOf(Store.wheelSoundOn(ctx)) }
-    var silence by rememberSaveable { mutableStateOf(Store.silenceMinutes(ctx)) }
-    var alarmTone by rememberSaveable { mutableStateOf(Store.alarmRingtone(ctx)) }
-    var timerTone by rememberSaveable { mutableStateOf(Store.timerRingtone(ctx)) }
-    var volume by remember { mutableFloatStateOf(Store.ringVolumePercent(ctx).toFloat()) }
+/** Settings opened from the three-dot button. Every row saves to Store straight away. */
+class SettingsPage(private val host: MainActivity) : Screen {
+    override val view: View = settingsPage(host, "الإعدادات") {
+        var alarmTone = Store.alarmRingtone(host)
+        var timerTone = Store.timerRingtone(host)
 
-    val alarmPicker = ringtonePicker(ctx, RingtoneManager.TYPE_ALARM, alarmTone) {
-        alarmTone = it
-        Store.setAlarmRingtone(ctx, it)
-    }
-    val timerPicker = ringtonePicker(ctx, RingtoneManager.TYPE_ALARM, timerTone) {
-        timerTone = it
-        Store.setTimerRingtone(ctx, it)
-    }
-
-    Column(
-        Modifier.fillMaxSize().background(Page).statusBarsPadding().navigationBarsPadding()
-            .verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp)
-    ) {
-        PageHeader("الإعدادات", onBack)
-
-        SectionLabel("إعدادات الساعة")
-        SettingLink("تعديل وقت النظام", null) {
-            ctx.startActivity(Intent(android.provider.Settings.ACTION_DATE_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        section("إعدادات الساعة")
+        link("تعديل وقت النظام", null) {
+            host.startActivity(Intent(Settings.ACTION_DATE_SETTINGS))
         }
-        ThinDivider()
+        divider()
 
-        SectionLabel("الإعدادات العامة")
-        SettingLink("نغمة المنبه", ringtoneTitle(ctx, alarmTone)) { alarmPicker() }
-        SettingLink("نغمة رنين المؤقت", ringtoneTitle(ctx, timerTone)) { timerPicker() }
-
-        Spacer(Modifier.height(18.dp))
-        Text("مستوى صوت نغمة الرنين", fontSize = 17.sp, color = Ink, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Start)
-        Slider(
-            value = volume,
-            onValueChange = { volume = it },
-            onValueChangeFinished = { Store.setRingVolumePercent(ctx, volume.toInt()) },
-            valueRange = 10f..100f,
-            colors = SliderDefaults.colors(
-                thumbColor = Color.White,
-                activeTrackColor = Blue,
-                inactiveTrackColor = TrackOff
-            )
-        )
-
-        Spacer(Modifier.height(10.dp))
-        SettingDropdown(
+        section("الإعدادات العامة")
+        val alarmValue = host.label(ringtoneTitle(host, alarmTone), 15f, Muted)
+        link("نغمة المنبه", alarmValue) {
+            host.pickRingtone(ringtoneIntent(RingtoneManager.TYPE_ALARM, alarmTone)) { picked ->
+                alarmTone = picked.takeIf { it.isNotEmpty() }
+                Store.setAlarmRingtone(host, alarmTone)
+                alarmValue.text = ringtoneTitle(host, alarmTone)
+            }
+        }
+        val timerValue = host.label(ringtoneTitle(host, timerTone), 15f, Muted)
+        link("نغمة رنين المؤقت", timerValue) {
+            host.pickRingtone(ringtoneIntent(RingtoneManager.TYPE_ALARM, timerTone)) { picked ->
+                timerTone = picked.takeIf { it.isNotEmpty() }
+                Store.setTimerRingtone(host, timerTone)
+                timerValue.text = ringtoneTitle(host, timerTone)
+            }
+        }
+        volumeRow(Store.ringVolumePercent(host))
+        dropdownRow(
             title = "صمت تلقائياً",
             subtitle = "حدد وقت الفاصل بعد كتم صوت التنبيهات والمؤقتات",
             options = Store.SILENCE_CHOICES,
-            label = { "$it ${AlarmMath.minutesWord(it.toLong())}" },
-            selected = silence,
-            onPick = { silence = it; Store.setSilenceMinutes(ctx, it) }
-        )
-        ThinDivider()
+            text = { "$it ${AlarmMath.minutesWord(it.toLong())}" },
+            selected = Store.silenceMinutes(host)
+        ) { Store.setSilenceMinutes(host, it) }
+        divider()
 
-        SettingSwitch("صوت العجلات", "نقرة صوتية واهتزاز خفيف عند تحريك العجلات", wheelSound) {
-            wheelSound = it
-            Store.setWheelSoundOn(ctx, it)
+        switchRow("صوت العجلات", "نقرة صوتية واهتزاز خفيف عند تحريك العجلات", Store.wheelSoundOn(host)) {
+            Store.setWheelSoundOn(host, it)
         }
-        ThinDivider()
+        divider()
 
-        SettingLink("البطارية والتنبيهات", null, onHelp)
-        SettingLink("إعدادات التنبيهات الإضافية", null, onExtra)
+        link("البطارية والتنبيهات", null) { host.openFull(HelpPage(host)) }
+        link("إعدادات التنبيهات الإضافية", null) { host.openFull(ExtraSettingsPage(host)) }
     }
 }
 
 /** Extra alarm settings: snooze, volume keys, pre-ring, vibration and lock screen. */
-@Composable
-fun ExtraSettingsScreen(onBack: () -> Unit) {
-    val ctx = LocalContext.current
-    var vibrate by rememberSaveable { mutableStateOf(Store.vibrateOn(ctx)) }
-    var rising by rememberSaveable { mutableStateOf(Store.risingVolumeOn(ctx)) }
-    var snooze by rememberSaveable { mutableStateOf(Store.snoozeMinutes(ctx)) }
-    var limit by rememberSaveable { mutableStateOf(Store.snoozeLimit(ctx)) }
-    var keys by rememberSaveable { mutableStateOf(Store.volumeKeyAction(ctx)) }
-    var preRing by rememberSaveable { mutableStateOf(Store.preRingOn(ctx)) }
-    var lock by rememberSaveable { mutableStateOf(Store.lockScreenOn(ctx)) }
-
-    Column(
-        Modifier.fillMaxSize().background(Page).statusBarsPadding().navigationBarsPadding()
-            .verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp)
-    ) {
-        PageHeader("إعدادات التنبيهات الإضافية", onBack)
-
-        SettingSwitch("الاهتزاز عند رنين المنبه", null, vibrate) {
-            vibrate = it
-            Store.setVibrateOn(ctx, it)
+class ExtraSettingsPage(private val host: MainActivity) : Screen {
+    override val view: View = settingsPage(host, "إعدادات التنبيهات الإضافية") {
+        switchRow("الاهتزاز عند رنين المنبه", null, Store.vibrateOn(host)) {
+            Store.setVibrateOn(host, it)
         }
-        ThinDivider()
-        SettingSwitch("صوت تصاعدي", "ارتفاع صوت التنبيه تدريجياً", rising) {
-            rising = it
-            Store.setRisingVolumeOn(ctx, it)
+        divider()
+        switchRow("صوت تصاعدي", "ارتفاع صوت التنبيه تدريجياً", Store.risingVolumeOn(host)) {
+            Store.setRisingVolumeOn(host, it)
         }
-        ThinDivider()
-        SettingDropdown(
+        divider()
+        dropdownRow(
             title = "غفوة",
             subtitle = null,
             options = Store.SNOOZE_CHOICES,
-            label = { "$it ${AlarmMath.minutesWord(it.toLong())}" },
-            selected = snooze,
-            onPick = { snooze = it; Store.setSnoozeMinutes(ctx, it) }
-        )
-        ThinDivider()
-        SettingDropdown(
+            text = { "$it ${AlarmMath.minutesWord(it.toLong())}" },
+            selected = Store.snoozeMinutes(host)
+        ) { Store.setSnoozeMinutes(host, it) }
+        divider()
+        dropdownRow(
             title = "عدد الغفوات",
             subtitle = "عدد مرات الغفوة المسموحة لكل رنين",
             options = Store.SNOOZE_LIMIT_CHOICES,
-            label = { "$it مرات" },
-            selected = limit,
-            onPick = { limit = it; Store.setSnoozeLimit(ctx, it) }
-        )
-        ThinDivider()
-        SettingDropdown(
+            text = { "$it مرات" },
+            selected = Store.snoozeLimit(host)
+        ) { Store.setSnoozeLimit(host, it) }
+        divider()
+        dropdownRow(
             title = "أزرار الصوت",
             subtitle = "تخصيص وظيفة زر الطاقة وأزرار مستوى الصوت أثناء الرنين",
             options = listOf(Store.VOLUME_SNOOZE, Store.VOLUME_STOP, Store.VOLUME_MUTE, Store.VOLUME_NONE),
-            label = { volumeKeyLabel(it) },
-            selected = keys,
-            onPick = { keys = it; Store.setVolumeKeyAction(ctx, it) }
-        )
-        ThinDivider()
-        SettingSwitch("الإشعار قبل الرنين", "عرض إشعار قبل رنين المنبهات بعشر دقائق", preRing) {
-            preRing = it
-            Store.setPreRingOn(ctx, it)
-            Scheduler.rescheduleAll(ctx)
+            text = { volumeKeyLabel(it) },
+            selected = Store.volumeKeyAction(host)
+        ) { Store.setVolumeKeyAction(host, it) }
+        divider()
+        switchRow("الإشعار قبل الرنين", "عرض إشعار قبل رنين المنبهات بعشر دقائق", Store.preRingOn(host)) {
+            Store.setPreRingOn(host, it)
+            Scheduler.rescheduleAll(host)
         }
-        ThinDivider()
-        SettingSwitch("إظهار التنبيهات على شاشة القفل", "عرض التنبيهات التي ترن خلال 12 ساعة على شاشة القفل.", lock) {
-            lock = it
-            Store.setLockScreenOn(ctx, it)
+        divider()
+        switchRow(
+            "إظهار التنبيهات على شاشة القفل",
+            "عرض التنبيهات التي ترن خلال 12 ساعة على شاشة القفل.",
+            Store.lockScreenOn(host)
+        ) {
+            Store.setLockScreenOn(host, it)
         }
     }
+}
+
+/** Battery, notification and full-screen checks. The status refreshes each time the page is shown. */
+class HelpPage(private val host: MainActivity) : Screen {
+    private val cards = host.vStack()
+
+    override val view: View = settingsPage(host, "البطارية والتنبيهات") {
+        addView(
+            host.label("لكي يرن المنبه في وقته حتى والتطبيق مغلق، تأكد من هذه الإعدادات.", 15f, Muted),
+            host.llp(MATCH, WRAP, b = 12)
+        )
+        addView(cards, host.llp(MATCH, WRAP))
+    }
+
+    override fun onShow() {
+        fill()
+    }
+
+    private fun fill() {
+        cards.removeAllViews()
+        val pkgUri = Uri.parse("package:${host.packageName}")
+
+        val batteryOk = host.getSystemService(PowerManager::class.java)
+            .isIgnoringBatteryOptimizations(host.packageName)
+        card(
+            title = "توفير البطارية",
+            body = "اجعل التطبيق بلا قيود بطارية حتى لا يوقفه الهاتف.",
+            status = if (batteryOk) "التطبيق بلا قيود" else "مقيّد: قد يتأخر المنبه",
+            ok = batteryOk,
+            button = if (batteryOk) null else "فتح الإعداد"
+        ) {
+            open(
+                Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, pkgUri),
+                Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+            )
+        }
+
+        card(
+            title = "المنبهات الدقيقة",
+            body = "هذا التطبيق يستخدم نظام المنبهات الرسمي، ولا يحتاج إذناً إضافياً.",
+            status = "لا يلزم إجراء",
+            ok = true,
+            button = null
+        ) { }
+
+        val notifOk = host.notificationsOn()
+        card(
+            title = "الإشعارات",
+            body = "تحتاج الإشعارات لعرض شاشة الرنين وزر الإيقاف.",
+            status = if (notifOk) "مفعلة" else "متوقفة",
+            ok = notifOk,
+            button = if (notifOk) null else "فتح الإشعارات"
+        ) {
+            open(
+                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                    .putExtra(Settings.EXTRA_APP_PACKAGE, host.packageName),
+                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkgUri)
+            )
+        }
+
+        val fullScreenOk = if (Build.VERSION.SDK_INT >= 34) {
+            host.getSystemService(NotificationManager::class.java).canUseFullScreenIntent()
+        } else {
+            true
+        }
+        card(
+            title = "الشاشة الكاملة عند الرنين",
+            body = "على أندرويد 14 وما بعده، اسمح للتطبيق بعرض شاشة الرنين فوق القفل.",
+            status = if (fullScreenOk) "مسموح" else "غير مسموح",
+            ok = fullScreenOk,
+            button = if (fullScreenOk || Build.VERSION.SDK_INT < 34) null else "فتح الإعداد"
+        ) {
+            open(
+                Intent("android.settings.MANAGE_APP_USE_FULL_SCREEN_INTENT", pkgUri),
+                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkgUri)
+            )
+        }
+    }
+
+    private fun open(intent: Intent, fallback: Intent?) {
+        try {
+            host.startActivity(intent)
+        } catch (e: Exception) {
+            fallback?.let {
+                try {
+                    host.startActivity(it)
+                } catch (_: Exception) {
+                }
+            }
+        }
+    }
+
+    private fun card(
+        title: String,
+        body: String,
+        status: String,
+        ok: Boolean,
+        button: String?,
+        onButton: () -> Unit
+    ) {
+        val box = host.card().apply {
+            setPadding(host.dp(16), host.dp(16), host.dp(16), host.dp(16))
+        }
+        box.addView(host.label(title, 18f, Ink, bold = true), host.llp(MATCH, WRAP))
+        box.addView(host.label(body, 14f, Muted), host.llp(MATCH, WRAP, t = 6))
+        box.addView(host.label(status, 14f, if (ok) Blue else Red, bold = true), host.llp(MATCH, WRAP, t = 6))
+        if (button != null) {
+            box.addView(
+                host.label(button, 15f, Blue, bold = true).apply {
+                    setPaddingRelative(0, host.dp(8), 0, host.dp(4))
+                    onTap(onButton)
+                },
+                host.llp(WRAP, WRAP)
+            )
+        }
+        cards.addView(box, host.llp(MATCH, WRAP, b = 12))
+    }
+}
+
+/** Shared page frame: a back button and title, then a scrolling list built by [build]. */
+private fun settingsPage(host: MainActivity, title: String, build: LinearLayout.() -> Unit): View {
+    val list = host.vStack().apply(build)
+    val header = host.hStack().apply {
+        setPaddingRelative(host.dp(8), host.dp(8), host.dp(20), host.dp(8))
+        addView(host.iconButton("back", Ink, "رجوع") { host.onBackPressed() }, host.llp(48, 48))
+        addView(host.label(title, 30f, Ink), host.llp(0, WRAP, weight = 1f, l = 4))
+    }
+    val scroll = ScrollView(host).apply {
+        clipToPadding = false
+        setPadding(host.dp(20), 0, host.dp(20), host.dp(8))
+        addView(list, FrameLayout.LayoutParams(MATCH, WRAP))
+    }
+    return host.vStack().apply {
+        addView(header, host.llp(MATCH, WRAP))
+        addView(scroll, host.llp(MATCH, 0, weight = 1f))
+    }
+}
+
+private fun LinearLayout.section(text: String) {
+    addView(label(text, 14f, Blue), llp(MATCH, WRAP, t = 16, b = 8))
+}
+
+private fun LinearLayout.divider() {
+    addView(thinDivider(), llp(MATCH, 1))
+}
+
+/** A row that opens something; [value] is shown before the chevron. */
+private fun LinearLayout.link(title: String, value: TextView?, onClick: () -> Unit) {
+    val row = hStack().apply {
+        setPaddingRelative(0, dp(14), 0, dp(14))
+        onTap(onClick)
+    }
+    row.addView(label(title, 17f, Ink), llp(0, WRAP, weight = 1f))
+    if (value != null) row.addView(value, llp(WRAP, WRAP, r = 8))
+    row.addView(glyph("chevron", Muted, 18), llp(18, 18))
+    addView(row, llp(MATCH, WRAP))
+}
+
+private fun Context.textColumn(title: String, subtitle: String?): LinearLayout = vStack().apply {
+    addView(label(title, 17f, Ink), llp(MATCH, WRAP))
+    if (subtitle != null) addView(label(subtitle, 13f, Muted), llp(MATCH, WRAP, t = 2))
+}
+
+private fun LinearLayout.switchRow(title: String, subtitle: String?, checked: Boolean, onChange: (Boolean) -> Unit) {
+    val sw = SwitchView(context) { onChange(it) }
+    sw.setState(checked)
+    val text = context.textColumn(title, subtitle).apply { onTap { sw.performClick() } }
+    val row = hStack().apply { setPaddingRelative(0, dp(12), 0, dp(12)) }
+    row.addView(text, llp(0, WRAP, weight = 1f, r = 12))
+    row.addView(sw, llp(56, 32))
+    addView(row, llp(MATCH, WRAP))
+}
+
+/** A value that opens a single-choice list in a dialog. Saves the choice straight away. */
+private fun <T> LinearLayout.dropdownRow(
+    title: String,
+    subtitle: String?,
+    options: List<T>,
+    text: (T) -> String,
+    selected: T,
+    onPick: (T) -> Unit
+) {
+    var current = selected
+    val value = label(text(selected), 15f, Muted)
+    val row = hStack().apply { setPaddingRelative(0, dp(12), 0, dp(12)) }
+    row.addView(context.textColumn(title, subtitle), llp(0, WRAP, weight = 1f, r = 12))
+    val choice = hStack().apply {
+        setPaddingRelative(dp(4), dp(6), dp(4), dp(6))
+        onTap {
+            val labels: Array<CharSequence> = options.map { text(it) as CharSequence }.toTypedArray()
+            AlertDialog.Builder(context)
+                .setTitle(title)
+                .setSingleChoiceItems(labels, options.indexOf(current)) { dialog, which ->
+                    dialog.dismiss()
+                    current = options[which]
+                    value.text = text(current)
+                    onPick(current)
+                }
+                .setNegativeButton("إلغاء", null)
+                .show()
+        }
+        addView(glyph("selector", Muted, 18), llp(18, 18, r = 4))
+        addView(value)
+    }
+    row.addView(choice, llp(WRAP, WRAP))
+    addView(row, llp(MATCH, WRAP))
+}
+
+/** Ring volume from 10 to 100 percent. Saves as the member moves it. */
+private fun LinearLayout.volumeRow(initial: Int) {
+    addView(label("مستوى صوت نغمة الرنين", 17f, Ink), llp(MATCH, WRAP, t = 18))
+    val appContext = context
+    val bar = SeekBar(context).apply {
+        max = 90
+        progress = (initial - 10).coerceIn(0, 90)
+        progressTintList = ColorStateList.valueOf(Blue)
+        progressBackgroundTintList = ColorStateList.valueOf(TrackOff)
+        thumbTintList = ColorStateList.valueOf(Color.WHITE)
+        setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(seekBar: SeekBar, progress: Int, fromUser: Boolean) {
+                if (fromUser) Store.setRingVolumePercent(appContext, progress + 10)
+            }
+
+            override fun onStartTrackingTouch(seekBar: SeekBar) {}
+            override fun onStopTrackingTouch(seekBar: SeekBar) {}
+        })
+    }
+    addView(bar, llp(MATCH, WRAP))
 }
 
 private fun volumeKeyLabel(action: String): String = when (action) {
@@ -195,6 +355,7 @@ private fun volumeKeyLabel(action: String): String = when (action) {
     else -> "بدون"
 }
 
+/** Name of the chosen ringtone, or the default label when none is set. */
 fun ringtoneTitle(ctx: Context, uri: String?): String {
     if (uri.isNullOrEmpty()) return "الافتراضية"
     return try {
@@ -204,133 +365,9 @@ fun ringtoneTitle(ctx: Context, uri: String?): String {
     }
 }
 
-/** Opens the system ringtone chooser; [onPicked] gets the chosen uri string (or null for silence). */
-@Composable
-private fun ringtonePicker(ctx: Context, type: Int, current: String?, onPicked: (String?) -> Unit): () -> Unit {
-    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
-        if (res.resultCode == android.app.Activity.RESULT_OK) {
-            @Suppress("DEPRECATION")
-            val picked = res.data?.getParcelableExtra<Uri>(RingtoneManager.EXTRA_RINGTONE_PICKED_URI)
-            onPicked(picked?.toString())
-        }
-    }
-    return {
-        launcher.launch(
-            Intent(RingtoneManager.ACTION_RINGTONE_PICKER)
-                .putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, type)
-                .putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, true)
-                .putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, false)
-                .putExtra(
-                    RingtoneManager.EXTRA_RINGTONE_EXISTING_URI,
-                    current?.let { Uri.parse(it) }
-                )
-        )
-    }
-}
-
-@Composable
-private fun PageHeader(title: String, onBack: () -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(
-            Modifier.size(48.dp).clickable(onClick = onBack).semantics { contentDescription = "رجوع" },
-            contentAlignment = Alignment.Center
-        ) { Glyph("back", Ink, Modifier.size(24.dp)) }
-        Spacer(Modifier.width(4.dp))
-        Text(title, fontSize = 30.sp, color = Ink, fontWeight = FontWeight.Normal)
-    }
-}
-
-// Text uses TextAlign.Start, which is the reading start (right for Arabic). TextAlign.End
-// would put Arabic text at the left edge.
-@Composable
-private fun SectionLabel(text: String) {
-    Text(
-        text,
-        fontSize = 14.sp,
-        color = Blue,
-        modifier = Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 8.dp),
-        textAlign = TextAlign.Start
-    )
-}
-
-@Composable
-private fun ThinDivider() {
-    Box(Modifier.fillMaxWidth().height(1.dp).background(Divider))
-}
-
-@Composable
-private fun SettingLink(title: String, value: String?, onClick: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(title, fontSize = 17.sp, color = Ink, modifier = Modifier.weight(1f), textAlign = TextAlign.Start)
-        if (value != null) {
-            Text(value, fontSize = 15.sp, color = Muted, modifier = Modifier.padding(start = 8.dp))
-        }
-        Glyph("chevron", Muted, Modifier.size(18.dp))
-    }
-}
-
-@Composable
-private fun SettingSwitch(title: String, subtitle: String?, checked: Boolean, onChange: (Boolean) -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().padding(vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Column(Modifier.weight(1f).padding(end = 12.dp).clickable { onChange(!checked) }) {
-            Text(title, fontSize = 17.sp, color = Ink, textAlign = TextAlign.Start, modifier = Modifier.fillMaxWidth())
-            if (subtitle != null) {
-                Text(subtitle, fontSize = 13.sp, color = Muted, textAlign = TextAlign.Start, modifier = Modifier.fillMaxWidth())
-            }
-        }
-        ClockSwitch(checked = checked, onChange = onChange)
-    }
-}
-
-@Composable
-private fun <T> SettingDropdown(
-    title: String,
-    subtitle: String?,
-    options: List<T>,
-    label: (T) -> String,
-    selected: T,
-    onPick: (T) -> Unit
-) {
-    var open by remember { mutableStateOf(false) }
-    Row(
-        Modifier.fillMaxWidth().padding(vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Column(Modifier.weight(1f).padding(end = 12.dp)) {
-            Text(title, fontSize = 17.sp, color = Ink, textAlign = TextAlign.Start, modifier = Modifier.fillMaxWidth())
-            if (subtitle != null) {
-                Text(subtitle, fontSize = 13.sp, color = Muted, textAlign = TextAlign.Start, modifier = Modifier.fillMaxWidth())
-            }
-        }
-        Box {
-            Row(
-                Modifier.clickable { open = true }.padding(vertical = 6.dp, horizontal = 4.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Glyph("selector", Muted, Modifier.size(18.dp))
-                Spacer(Modifier.width(4.dp))
-                Text(label(selected), fontSize = 15.sp, color = Muted)
-            }
-            DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-                options.forEach { o ->
-                    DropdownMenuItem(
-                        text = {
-                            Text(
-                                label(o),
-                                color = if (o == selected) Blue else Ink,
-                                fontWeight = if (o == selected) FontWeight.Medium else FontWeight.Normal
-                            )
-                        },
-                        onClick = { open = false; onPick(o) }
-                    )
-                }
-            }
-        }
-    }
-}
+private fun ringtoneIntent(type: Int, current: String?): Intent =
+    Intent(RingtoneManager.ACTION_RINGTONE_PICKER)
+        .putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, type)
+        .putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, true)
+        .putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, false)
+        .putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, current?.let { Uri.parse(it) })

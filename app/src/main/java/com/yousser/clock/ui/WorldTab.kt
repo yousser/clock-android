@@ -1,227 +1,199 @@
 package com.yousser.clock.ui
 
-import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TextField
-import androidx.compose.material3.TextFieldDefaults
-import androidx.compose.material3.rememberModalBottomSheetState
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import android.os.Handler
+import android.os.Looper
+import android.text.Editable
+import android.text.TextWatcher
+import android.view.Gravity
+import android.view.View
+import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.ScrollView
+import android.widget.TextView
 import com.yousser.clock.data.Store
 import com.yousser.clock.util.Fmt
-import kotlinx.coroutines.delay
-import java.time.Instant
 import java.time.LocalTime
 import java.time.ZoneId
 import java.util.Date
 import java.util.TimeZone
 
-@Composable
-fun WorldTab(onMenu: () -> Unit) {
-    val ctx = LocalContext.current
-    var cities by remember { mutableStateOf(Store.cities(ctx)) }
-    var now by remember { mutableStateOf(Date()) }
-    var showAdd by remember { mutableStateOf(false) }
-    var removeZone by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(Unit) {
-        while (true) {
-            now = Date()
-            delay(500)
-        }
-    }
-    val local = LocalTime.now()
+/** The world clock tab: analogue face, local digital time, and a card per saved city. */
+class WorldPage(private val host: MainActivity) : Screen {
+    private class CityRow(val zone: String, val date: TextView, val time: TextView)
 
-    Column(Modifier.fillMaxSize()) {
-        Header("الساعة العالمية", onMenu) {
-            IconAction("plus", { showAdd = true }, "إضافة مدينة")
-        }
-        Column(
-            Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 12.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            AnalogClock(
-                hour = local.hour,
-                minute = local.minute,
-                second = local.second,
-                modifier = Modifier.size(280.dp)
-            )
-            Text(
-                text = Fmt.clockSeconds(now),
-                modifier = Modifier.padding(top = 12.dp),
-                fontSize = 40.sp,
-                color = Ink
-            )
-            Text(
-                text = "الوقت المحلي · ${Fmt.dayMonth(now)}",
-                fontSize = 15.sp,
-                color = Muted
-            )
-        }
-        LazyColumn(
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            items(cities, key = { it }) { zone ->
-                CityCard(
-                    zone = zone,
-                    now = now,
-                    onLongPress = { removeZone = zone }
-                )
-            }
+    private val handler = Handler(Looper.getMainLooper())
+    private val analog = AnalogView(host)
+    private val secondsText = host.centred("", 40f, Ink)
+    private val localText = host.centred("", 15f, Muted)
+    private val cityList = host.vStack()
+    private val rows = ArrayList<CityRow>()
+
+    private val ticker = object : Runnable {
+        override fun run() {
+            refreshTimes()
+            handler.postDelayed(this, 500)
         }
     }
 
-    if (showAdd) {
-        AddCitySheet(
-            existing = cities,
-            onPick = { zone ->
-                if (zone !in cities) {
-                    val updated = cities + zone
-                    Store.saveCities(ctx, updated)
-                    cities = updated
+    override val view: View = buildView()
+
+    private fun buildView(): View {
+        val header = host.pageHeader(
+            "الساعة العالمية",
+            { host.openSettings() },
+            listOf(host.iconButton("plus", Ink, "إضافة مدينة") { openAddSheet() })
+        )
+        val clockBox = host.vStack().apply {
+            gravity = Gravity.CENTER_HORIZONTAL
+            addView(analog, host.llp(280, 280, gravity = Gravity.CENTER_HORIZONTAL, t = 8, b = 12))
+            addView(secondsText, host.llp(WRAP, WRAP, gravity = Gravity.CENTER_HORIZONTAL, t = 12))
+            addView(localText, host.llp(WRAP, WRAP, gravity = Gravity.CENTER_HORIZONTAL))
+        }
+        val scroll = ScrollView(host).apply {
+            clipToPadding = false
+            setPadding(host.dp(16), 0, host.dp(16), host.dp(24))
+            addView(host.vStack().apply {
+                addView(clockBox, host.llp(MATCH, WRAP))
+                addView(cityList, host.llp(MATCH, WRAP, t = 8))
+            }, FrameLayout.LayoutParams(MATCH, WRAP))
+        }
+        return host.vStack().apply {
+            addView(header, host.llp(MATCH, WRAP))
+            addView(scroll, host.llp(MATCH, 0, weight = 1f))
+        }
+    }
+
+    override fun onShow() {
+        rebuildCities()
+        refreshTimes()
+        handler.removeCallbacks(ticker)
+        handler.post(ticker)
+    }
+
+    override fun onHide() {
+        handler.removeCallbacks(ticker)
+    }
+
+    private fun rebuildCities() {
+        cityList.removeAllViews()
+        rows.clear()
+        Store.cities(host).forEach { zone ->
+            val date = host.label("", 14f, Muted)
+            val time = host.label("", 36f, Ink)
+            val card = host.hStack().apply {
+                background = host.roundedDp(CardBg, 18)
+                clipToOutline = true
+                setPaddingRelative(host.dp(20), host.dp(14), host.dp(20), host.dp(14))
+                onTap {}
+                setOnLongClickListener {
+                    removeCity(zone)
+                    true
                 }
-                showAdd = false
-            },
-            onDismiss = { showAdd = false }
-        )
-    }
-
-    removeZone?.let { zone ->
-        AlertDialog(
-            onDismissRequest = { removeZone = null },
-            title = { Text("حذف ${Fmt.cityName(zone)}؟") },
-            confirmButton = {
-                TextButton(onClick = {
-                    val updated = cities - zone
-                    Store.saveCities(ctx, updated)
-                    cities = updated
-                    removeZone = null
-                }) { Text("حذف", color = Color(0xFFD9534F)) }
-            },
-            dismissButton = { TextButton(onClick = { removeZone = null }) { Text("إلغاء") } }
-        )
-    }
-}
-
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun CityCard(zone: String, now: Date, onLongPress: () -> Unit) {
-    val tz = TimeZone.getTimeZone(zone)
-    val zoneId = try { ZoneId.of(zone) } catch (e: Exception) { ZoneId.systemDefault() }
-    Card(
-        Modifier.combinedClickable(onClick = {}, onLongClick = onLongPress)
-    ) {
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text(text = Fmt.cityName(zone), fontSize = 20.sp, color = Ink)
-                Text(
-                    text = "${Fmt.dayMonth(now, tz)} | ${Fmt.offsetText(zoneId)}",
-                    fontSize = 14.sp,
-                    color = Muted
-                )
+                addView(host.vStack().apply {
+                    addView(host.label(Fmt.cityName(zone), 20f, Ink), host.llp(MATCH, WRAP))
+                    addView(date, host.llp(MATCH, WRAP))
+                }, host.llp(0, WRAP, weight = 1f))
+                addView(time, host.llp(WRAP, WRAP))
             }
-            Text(
-                text = Fmt.clock(now, tz),
-                fontSize = 36.sp,
-                fontWeight = FontWeight.Normal,
-                color = Ink
-            )
+            cityList.addView(card, host.llp(MATCH, WRAP, b = 10))
+            rows.add(CityRow(zone, date, time))
+        }
+        refreshTimes()
+    }
+
+    private fun refreshTimes() {
+        val now = Date()
+        val local = LocalTime.now()
+        analog.setTime(local.hour, local.minute, local.second)
+        secondsText.text = Fmt.clockSeconds(now)
+        localText.text = "الوقت المحلي · ${Fmt.dayMonth(now)}"
+        rows.forEach { row ->
+            val tz = TimeZone.getTimeZone(row.zone)
+            val zoneId = try { ZoneId.of(row.zone) } catch (e: Exception) { ZoneId.systemDefault() }
+            row.date.text = "${Fmt.dayMonth(now, tz)} | ${Fmt.offsetText(zoneId)}"
+            row.time.text = Fmt.clock(now, tz)
         }
     }
+
+    private fun removeCity(zone: String) {
+        confirm(host, "حذف ${Fmt.cityName(zone)}؟", "حذف", danger = true) {
+            Store.saveCities(host, Store.cities(host) - zone)
+            rebuildCities()
+        }
+    }
+
+    private fun openAddSheet() {
+        host.showSheet(addCitySheet(host) { zone ->
+            val existing = Store.cities(host)
+            if (zone !in existing) Store.saveCities(host, existing + zone)
+            // Closing the sheet re-shows this tab, which rebuilds the city list.
+            host.hideSheet()
+        })
+    }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun AddCitySheet(existing: List<String>, onPick: (String) -> Unit, onDismiss: () -> Unit) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    var query by remember { mutableStateOf("") }
-    val results = remember(query) {
+/** Sheet for adding a city: a search box and the list of matching zones. */
+private fun addCitySheet(host: MainActivity, onPick: (String) -> Unit): View {
+    val existing = Store.cities(host).toSet()
+    val all = ZoneId.getAvailableZoneIds()
+        .filter { it.contains('/') && !it.startsWith("Etc/") && !it.startsWith("SystemV/") }
+        .sorted()
+    val results = host.vStack()
+
+    fun draw(query: String) {
+        results.removeAllViews()
         val q = query.trim()
-        ZoneId.getAvailableZoneIds()
-            .filter { it.contains('/') && !it.startsWith("Etc/") && !it.startsWith("SystemV/") }
-            .sorted()
+        all.asSequence()
             .filter { q.isEmpty() || it.contains(q, ignoreCase = true) || Fmt.cityName(it).contains(q, ignoreCase = true) }
             .take(200)
+            .forEach { zone ->
+                results.addView(cityChoice(host, zone, zone in existing) { onPick(zone) }, host.llp(MATCH, WRAP))
+            }
     }
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = Page
-    ) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 24.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconAction("close", onDismiss)
-                Spacer(Modifier.weight(1f))
-                Text("إضافة مدينة", fontSize = 20.sp, color = Ink)
-                Spacer(Modifier.weight(1f))
-                Spacer(Modifier.size(48.dp))
+
+    val search = EditText(host).apply {
+        hint = "ابحث عن مدينة"
+        setHintTextColor(Faint)
+        setTextColor(Ink)
+        textSize = 17f
+        setSingleLine(true)
+        background = null
+        textAlignment = View.TEXT_ALIGNMENT_VIEW_START
+        addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                draw(s?.toString() ?: "")
             }
-            Card(Modifier.padding(vertical = 8.dp)) {
-                TextField(
-                    value = query,
-                    onValueChange = { query = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                    placeholder = { Text("ابحث عن مدينة", color = Faint) },
-                    colors = TextFieldDefaults.colors(
-                        focusedContainerColor = Color.Transparent,
-                        unfocusedContainerColor = Color.Transparent,
-                        focusedIndicatorColor = Color.Transparent,
-                        unfocusedIndicatorColor = Color.Transparent
-                    )
-                )
-            }
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                items(results, key = { it }) { zone ->
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .clickable { onPick(zone) }
-                            .padding(horizontal = 16.dp, vertical = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            Text(Fmt.cityName(zone), fontSize = 17.sp, color = Ink)
-                            Text(zone, fontSize = 13.sp, color = Muted)
-                        }
-                        if (zone in existing) Glyph("check", Blue, Modifier.size(18.dp))
-                    }
-                }
-            }
-        }
+            override fun afterTextChanged(s: Editable?) {}
+        })
+    }
+    draw("")
+
+    val top = host.hStack().apply {
+        setPaddingRelative(host.dp(12), host.dp(8), host.dp(12), host.dp(8))
+        addView(host.iconButton("close", Ink, "إغلاق") { host.hideSheet() })
+        addView(host.centred("إضافة مدينة", 20f, Ink), host.llp(0, WRAP, weight = 1f))
+        addView(View(host), host.llp(48, 48))
+    }
+    val searchCard = host.card().apply {
+        setPaddingRelative(host.dp(16), host.dp(4), host.dp(16), host.dp(4))
+        addView(search, host.llp(MATCH, WRAP))
+    }
+    return host.vStack().apply {
+        setPadding(0, 0, 0, host.dp(24))
+        addView(top, host.llp(MATCH, WRAP))
+        addView(searchCard, host.llp(MATCH, WRAP, t = 8, l = 16, r = 16))
+        addView(results, host.llp(MATCH, WRAP, t = 4))
     }
 }
+
+private fun cityChoice(host: MainActivity, zone: String, isExisting: Boolean, onClick: () -> Unit): View =
+    host.hStack().apply {
+        setPaddingRelative(host.dp(16), host.dp(14), host.dp(16), host.dp(14))
+        onTap(onClick)
+        addView(host.vStack().apply {
+            addView(host.label(Fmt.cityName(zone), 17f, Ink), host.llp(MATCH, WRAP))
+            addView(host.label(zone, 13f, Muted), host.llp(MATCH, WRAP))
+        }, host.llp(0, WRAP, weight = 1f))
+        if (isExisting) addView(host.glyph("check", Blue, 18), host.llp(18, 18))
+    }

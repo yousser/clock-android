@@ -1,254 +1,264 @@
 package com.yousser.clock.ui
 
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.gestures.snapping.SnapLayoutInfoProvider
-import androidx.compose.foundation.gestures.snapping.SnapPositionInLayout
-import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.res.painterResource
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.NumberPicker
+import android.widget.TextView
 import com.yousser.clock.R
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.nativeCanvas
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import kotlin.math.cos
 import kotlin.math.sin
 
-/** Follows the system light/dark setting. Set from MainActivity; reads are observed by Compose. */
+/** Follows the system light/dark setting. Set from MainActivity when the screen is created. */
 object Theme {
-    var dark by mutableStateOf(false)
+    var dark = false
 }
 
-val Blue = Color(0xFF2F7DF6)
-val Page: Color get() = if (Theme.dark) Color(0xFF000000) else Color(0xFFF7F7F7)
-val Ink: Color get() = if (Theme.dark) Color(0xFFFFFFFF) else Color(0xFF000000)
-val Muted: Color get() = Color(0xFF8E8E93)
-val Faint: Color get() = if (Theme.dark) Color(0xFF5A5A5E) else Color(0xFFC4C4C4)
-val CardBg: Color get() = if (Theme.dark) Color(0xFF1C1C1E) else Color(0xFFFFFFFF)
-val TrackOff: Color get() = if (Theme.dark) Color(0xFF3A3A3C) else Color(0xFFE2E2E2)
-val Divider: Color get() = if (Theme.dark) Color(0xFF2C2C2E) else Color(0xFFE5E5E5)
+const val MATCH = ViewGroup.LayoutParams.MATCH_PARENT
+const val WRAP = ViewGroup.LayoutParams.WRAP_CONTENT
 
-/** Blue-or-grey pill switch. Checked: blue track, thumb on the left. */
-@Composable
-fun ClockSwitch(checked: Boolean, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier) {
-    Canvas(
-        modifier
-            .size(width = 56.dp, height = 32.dp)
-            .clickable { onChange(!checked) }
-    ) {
-        val h = size.height
-        drawRoundRect(
-            color = if (checked) Blue else TrackOff,
-            cornerRadius = androidx.compose.ui.geometry.CornerRadius(h / 2, h / 2)
-        )
-        val thumbX = if (checked) h / 2 else size.width - h / 2
-        drawCircle(color = Color.White, radius = h / 2 - 3.dp.toPx(), center = Offset(thumbX, h / 2))
+val Blue: Int get() = 0xFF2F7DF6.toInt()
+val Red: Int get() = 0xFFD9534F.toInt()
+val Page: Int get() = if (Theme.dark) 0xFF000000.toInt() else 0xFFF7F7F7.toInt()
+val Ink: Int get() = if (Theme.dark) 0xFFFFFFFF.toInt() else 0xFF000000.toInt()
+val Muted: Int get() = 0xFF8E8E93.toInt()
+val Faint: Int get() = if (Theme.dark) 0xFF5A5A5E.toInt() else 0xFFC4C4C4.toInt()
+val CardBg: Int get() = if (Theme.dark) 0xFF1C1C1E.toInt() else 0xFFFFFFFF.toInt()
+val TrackOff: Int get() = if (Theme.dark) 0xFF3A3A3C.toInt() else 0xFFE2E2E2.toInt()
+val Divider: Int get() = if (Theme.dark) 0xFF2C2C2E.toInt() else 0xFFE5E5E5.toInt()
+
+fun Context.dp(v: Int): Int = (v * resources.displayMetrics.density + 0.5f).toInt()
+
+fun Context.dpF(v: Float): Float = v * resources.displayMetrics.density
+
+/** Text view. Start alignment follows the layout direction, so Arabic text starts at the right edge. */
+fun Context.label(text: String, sp: Float, color: Int, bold: Boolean = false): TextView = TextView(this).apply {
+    this.text = text
+    setTextSize(TypedValue.COMPLEX_UNIT_SP, sp)
+    setTextColor(color)
+    if (bold) typeface = Typeface.DEFAULT_BOLD
+    textAlignment = View.TEXT_ALIGNMENT_VIEW_START
+}
+
+fun Context.centred(text: String, sp: Float, color: Int, bold: Boolean = false): TextView =
+    label(text, sp, color, bold).apply {
+        textAlignment = View.TEXT_ALIGNMENT_CENTER
+        gravity = Gravity.CENTER
+    }
+
+fun rounded(color: Int, radiusPx: Float): GradientDrawable = GradientDrawable().apply {
+    setColor(color)
+    cornerRadius = radiusPx
+}
+
+fun Context.roundedDp(color: Int, radiusDp: Int): GradientDrawable = rounded(color, dpF(radiusDp.toFloat()))
+
+fun circle(color: Int): GradientDrawable = GradientDrawable().apply {
+    shape = GradientDrawable.OVAL
+    setColor(color)
+}
+
+/** Linear layout parameters in dp. */
+fun Context.llp(
+    w: Int = WRAP,
+    h: Int = WRAP,
+    weight: Float = 0f,
+    gravity: Int = Gravity.NO_GRAVITY,
+    l: Int = 0,
+    t: Int = 0,
+    r: Int = 0,
+    b: Int = 0
+): LinearLayout.LayoutParams {
+    val p = LinearLayout.LayoutParams(
+        if (w < 0) w else dp(w),
+        if (h < 0) h else dp(h),
+        weight
+    )
+    p.gravity = gravity
+    p.setMargins(dp(l), dp(t), dp(r), dp(b))
+    return p
+}
+
+/** Frame layout parameters in dp. */
+fun Context.flp(
+    w: Int = WRAP,
+    h: Int = WRAP,
+    gravity: Int = Gravity.NO_GRAVITY,
+    l: Int = 0,
+    t: Int = 0,
+    r: Int = 0,
+    b: Int = 0
+): FrameLayout.LayoutParams {
+    val p = FrameLayout.LayoutParams(
+        if (w < 0) w else dp(w),
+        if (h < 0) h else dp(h),
+        gravity
+    )
+    p.setMargins(dp(l), dp(t), dp(r), dp(b))
+    return p
+}
+
+/** Ripple-free press feedback that keeps the view's own background. */
+fun View.onTap(onClick: () -> Unit) {
+    setOnClickListener { onClick() }
+    isClickable = true
+    val tv = TypedValue()
+    if (context.theme.resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, tv, true)) {
+        foreground = context.getDrawable(tv.resourceId)
     }
 }
 
-/** Analog clock face drawn on a canvas: ticks, Western numerals, three hands. */
-@Composable
-fun AnalogClock(hour: Int, minute: Int, second: Int, modifier: Modifier = Modifier) {
-    Canvas(modifier) {
-        val r = size.minDimension / 2
-        val c = center
-        drawCircle(color = Color(0x1A000000), radius = r, center = Offset(c.x, c.y + 4.dp.toPx()))
-        drawCircle(color = CardBg, radius = r, center = c)
+fun Context.vStack(): LinearLayout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+
+fun Context.hStack(): LinearLayout = LinearLayout(this).apply {
+    orientation = LinearLayout.HORIZONTAL
+    gravity = Gravity.CENTER_VERTICAL
+}
+
+/** Rounded card used for list rows. */
+fun Context.card(): LinearLayout = vStack().apply {
+    background = roundedDp(CardBg, 18)
+    clipToOutline = true
+}
+
+/** Thin horizontal line. */
+fun Context.thinDivider(): View = View(this).apply {
+    setBackgroundColor(Divider)
+    layoutParams = llp(MATCH, 1)
+}
+
+/** Blue-or-grey pill switch. Checked: blue track, thumb on the left. */
+class SwitchView(context: Context, private val onChange: (Boolean) -> Unit) : View(context) {
+    var checked = false
+        private set
+    private val track = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val thumb = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFFFFFFF.toInt() }
+
+    init {
+        isClickable = true
+        setOnClickListener {
+            checked = !checked
+            invalidate()
+            onChange(checked)
+        }
+    }
+
+    fun setState(value: Boolean) {
+        checked = value
+        invalidate()
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        setMeasuredDimension(context.dp(56), context.dp(32))
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        val h = height.toFloat()
+        val w = width.toFloat()
+        track.color = if (checked) Blue else TrackOff
+        canvas.drawRoundRect(0f, 0f, w, h, h / 2, h / 2, track)
+        val cx = if (checked) h / 2 else w - h / 2
+        canvas.drawCircle(cx, h / 2, h / 2 - context.dpF(3f), thumb)
+    }
+}
+
+/** Analog clock face: ticks, Western numerals, three hands. */
+class AnalogView(context: Context) : View(context) {
+    private var hour = 0
+    private var minute = 0
+    private var second = 0
+    private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND }
+    private val numerals = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
+
+    fun setTime(h: Int, m: Int, s: Int) {
+        hour = h
+        minute = m
+        second = s
+        invalidate()
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        val r = minOf(width, height) / 2f
+        val cx = width / 2f
+        val cy = height / 2f
+        val d = context.dpF(1f)
+        fill.color = 0x1A000000
+        canvas.drawCircle(cx, cy + 4 * d, r, fill)
+        fill.color = CardBg
+        canvas.drawCircle(cx, cy, r, fill)
+        line.color = Ink
         for (i in 0 until 60) {
             val a = Math.toRadians(i * 6.0 - 90)
             val outer = r * 0.94f
             val inner = if (i % 5 == 0) r * 0.82f else r * 0.89f
-            val w = if (i % 5 == 0) 2.5.dp.toPx() else 1.dp.toPx()
-            drawLine(
-                color = Ink,
-                start = Offset(c.x + (cos(a) * inner).toFloat(), c.y + (sin(a) * inner).toFloat()),
-                end = Offset(c.x + (cos(a) * outer).toFloat(), c.y + (sin(a) * outer).toFloat()),
-                strokeWidth = w
+            line.strokeWidth = if (i % 5 == 0) 2.5f * d else d
+            canvas.drawLine(
+                cx + (cos(a) * inner).toFloat(), cy + (sin(a) * inner).toFloat(),
+                cx + (cos(a) * outer).toFloat(), cy + (sin(a) * outer).toFloat(), line
             )
         }
-        val paint = android.graphics.Paint().apply {
-            color = android.graphics.Color.BLACK
-            textSize = r * 0.2f
-            textAlign = android.graphics.Paint.Align.CENTER
-            isAntiAlias = true
+        numerals.color = Ink
+        numerals.textSize = r * 0.2f
+        val baseline = -(numerals.ascent() + numerals.descent()) / 2
+        for (n in 1..12) {
+            val a = Math.toRadians(n * 30.0 - 90)
+            val x = cx + (cos(a) * r * 0.66).toFloat()
+            val y = cy + (sin(a) * r * 0.66).toFloat() + baseline
+            canvas.drawText(n.toString(), x, y, numerals)
         }
-        val baseline = -(paint.ascent() + paint.descent()) / 2
-        drawContext.canvas.nativeCanvas.apply {
-            for (n in 1..12) {
-                val a = Math.toRadians(n * 30.0 - 90)
-                val x = c.x + (cos(a) * r * 0.66).toFloat()
-                val y = c.y + (sin(a) * r * 0.66).toFloat() + baseline
-                drawText(n.toString(), x, y, paint)
-            }
-        }
-        fun hand(angleDeg: Double, length: Float, width: Float, color: Color, tail: Float = 0f) {
+        fun hand(angleDeg: Double, length: Float, width: Float, color: Int, tail: Float = 0f) {
             val a = Math.toRadians(angleDeg)
-            val end = Offset(c.x + (cos(a) * length).toFloat(), c.y + (sin(a) * length).toFloat())
-            val back = Offset(c.x - (cos(a) * tail).toFloat(), c.y - (sin(a) * tail).toFloat())
-            drawLine(color, back, end, strokeWidth = width, cap = StrokeCap.Round)
+            line.color = color
+            line.strokeWidth = width
+            canvas.drawLine(
+                cx - (cos(a) * tail).toFloat(), cy - (sin(a) * tail).toFloat(),
+                cx + (cos(a) * length).toFloat(), cy + (sin(a) * length).toFloat(), line
+            )
         }
         val hourAngle = ((hour % 12) + minute / 60.0) * 30 - 90
         val minuteAngle = (minute + second / 60.0) * 6 - 90
         val secondAngle = second * 6.0 - 90
-        hand(hourAngle, r * 0.5f, 6.dp.toPx(), Ink)
-        hand(minuteAngle, r * 0.74f, 4.dp.toPx(), Ink)
-        hand(secondAngle, r * 0.8f, 2.dp.toPx(), Blue, tail = r * 0.22f)
-        drawCircle(color = Blue, radius = 6.dp.toPx(), center = c)
-        drawCircle(color = CardBg, radius = 3.dp.toPx(), center = c)
+        hand(hourAngle, r * 0.5f, 6 * d, Ink)
+        hand(minuteAngle, r * 0.74f, 4 * d, Ink)
+        hand(secondAngle, r * 0.8f, 2 * d, Blue, tail = r * 0.22f)
+        fill.color = Blue
+        canvas.drawCircle(cx, cy, 6 * d, fill)
+        fill.color = CardBg
+        canvas.drawCircle(cx, cy, 3 * d, fill)
     }
 }
 
-/** Vertical wheel picker that snaps to the centre row. Values are indices into [items]. */
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-fun WheelPicker(
-    items: List<String>,
-    selected: Int,
-    onSelected: (Int) -> Unit,
-    modifier: Modifier = Modifier,
-    itemHeight: Dp = 52.dp
-) {
-    val density = LocalDensity.current
-    val itemPx = with(density) { itemHeight.toPx() }
-    val listState = rememberLazyListState(initialFirstVisibleItemIndex = selected)
-    val current by remember {
-        derivedStateOf {
-            val f = listState.firstVisibleItemIndex
-            val off = listState.firstVisibleItemScrollOffset
-            clampIndex(f + if (off > itemPx / 2) 1 else 0, items.size)
-        }
+/**
+ * Wheel for picking a number from [items] (index based). Uses the platform number picker.
+ * Calls [onSelected] with the index whenever the member moves it, and plays the wheel tick.
+ */
+fun Context.wheel(items: List<String>, selected: Int, widthDp: Int, onSelected: (Int) -> Unit): NumberPicker {
+    val picker = NumberPicker(this)
+    picker.minValue = 0
+    picker.maxValue = items.size - 1
+    picker.wrapSelectorWheel = false
+    picker.displayedValues = items.toTypedArray()
+    picker.value = clampIndex(selected, items.size)
+    picker.layoutParams = llp(widthDp, WRAP)
+    val ticker = WheelTicker(picker, this)
+    picker.setOnValueChangedListener { _, _, new ->
+        ticker.tick()
+        onSelected(new)
     }
-    val context = LocalContext.current
-    val view = LocalView.current
-    val ticker = remember(view, context) { WheelTicker(view, context) }
-    // Tick each time the centre row changes while the member is moving the wheel.
-    LaunchedEffect(current) {
-        if (listState.isScrollInProgress) ticker.tick()
-    }
-    LaunchedEffect(listState.isScrollInProgress) {
-        if (!listState.isScrollInProgress) {
-            if (listState.firstVisibleItemScrollOffset != 0) listState.animateScrollToItem(current)
-            if (current != selected) onSelected(current)
-        }
-    }
-    LaunchedEffect(selected) {
-        if (current != selected && !listState.isScrollInProgress) listState.scrollToItem(selected)
-    }
-    // Momentum fling that decelerates after the finger lifts, then eases onto the centre row.
-    val fling = rememberSnapFlingBehavior(
-        SnapLayoutInfoProvider(listState, SnapPositionInLayout.CenterToCenter)
-    )
-    LazyColumn(
-        state = listState,
-        modifier = modifier.height(itemHeight * 5),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        flingBehavior = fling
-    ) {
-        items(items.size + 4) { idx ->
-            if (idx < 2 || idx >= items.size + 2) {
-                Spacer(Modifier.height(itemHeight).fillMaxWidth())
-            } else {
-                val v = idx - 2
-                val isSel = v == current
-                Box(
-                    Modifier.height(itemHeight).fillMaxWidth(),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = items[v],
-                        style = TextStyle(
-                            fontSize = if (isSel) 40.sp else 24.sp,
-                            fontWeight = if (isSel) FontWeight.Medium else FontWeight.Normal,
-                            textAlign = TextAlign.Center
-                        ),
-                        color = if (isSel) Ink else Faint
-                    )
-                }
-            }
-        }
-    }
+    return picker
 }
 
-/** Rounded white card used for list rows. */
-@Composable
-fun Card(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-    Box(
-        modifier
-            .fillMaxWidth()
-            .background(CardBg, RoundedCornerShape(18.dp))
-    ) { content() }
-}
-
-/** Large round blue-on-white action button (play/pause), as in the design. */
-@Composable
-fun PillButton(onClick: () -> Unit, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-    Box(
-        modifier
-            .size(width = 176.dp, height = 64.dp)
-            .background(CardBg, RoundedCornerShape(50))
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center
-    ) { content() }
-}
-
-/** Small round white button (lap, reset, add). */
-@Composable
-fun RoundButton(onClick: () -> Unit, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-    Box(
-        modifier
-            .size(64.dp)
-            .background(CardBg, RoundedCornerShape(50))
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center
-    ) { content() }
-}
-
-/** Glyphs drawn with canvas so they match the design without extra icon assets. */
-@Composable
-fun Glyph(kind: String, color: Color, modifier: Modifier = Modifier.size(24.dp), filled: Boolean = false) {
-    val res = glyphRes(kind, filled)
-    if (res != 0) {
-        Image(
-            painter = painterResource(res),
-            contentDescription = null,
-            colorFilter = ColorFilter.tint(color),
-            modifier = modifier,
-        )
-    }
-}
-
-private fun glyphRes(kind: String, filled: Boolean): Int = when (kind) {
+fun glyphRes(kind: String, filled: Boolean): Int = when (kind) {
     "alarm" -> if (filled) R.drawable.ic_glyph_alarm_filled else R.drawable.ic_glyph_alarm
     "world" -> if (filled) R.drawable.ic_glyph_world_filled else R.drawable.ic_glyph_world
     "stopwatch" -> if (filled) R.drawable.ic_glyph_stopwatch_filled else R.drawable.ic_glyph_stopwatch
@@ -268,3 +278,37 @@ private fun glyphRes(kind: String, filled: Boolean): Int = when (kind) {
     else -> 0
 }
 
+/** Vector glyph tinted to [color], [sizeDp] square. */
+fun Context.glyph(kind: String, color: Int, sizeDp: Int, filled: Boolean = false): ImageView {
+    val view = ImageView(this)
+    val res = glyphRes(kind, filled)
+    if (res != 0) view.setImageResource(res)
+    view.setColorFilter(color)
+    view.scaleType = ImageView.ScaleType.FIT_CENTER
+    view.contentDescription = null
+    return view.also { it.layoutParams = llp(sizeDp, sizeDp) }
+}
+
+/** Round icon button (48dp touch target) with a glyph inside. */
+fun Context.iconButton(kind: String, color: Int, description: String, onClick: () -> Unit): FrameLayout {
+    val box = FrameLayout(this)
+    box.layoutParams = llp(48, 48)
+    box.addView(glyph(kind, color, 22).also { it.layoutParams = flp(22, 22, Gravity.CENTER) })
+    box.contentDescription = description
+    box.onTap(onClick)
+    return box
+}
+
+/** Large round pill button (play/pause). */
+fun Context.pillButton(onClick: () -> Unit): FrameLayout = FrameLayout(this).apply {
+    background = roundedDp(CardBg, 50)
+    layoutParams = llp(176, 64)
+    onTap(onClick)
+}
+
+/** Small round white button (lap, reset, add). */
+fun Context.roundButton(onClick: () -> Unit): FrameLayout = FrameLayout(this).apply {
+    background = roundedDp(CardBg, 50)
+    layoutParams = llp(64, 64)
+    onTap(onClick)
+}

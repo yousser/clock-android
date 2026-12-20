@@ -1,223 +1,234 @@
 package com.yousser.clock.ui
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.LayoutDirection
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import android.graphics.Color
+import android.graphics.Typeface
+import android.os.Handler
+import android.os.Looper
+import android.view.Gravity
+import android.view.View
+import android.widget.TextView
+import com.yousser.clock.alarm.Scheduler
 import com.yousser.clock.data.Store
 import com.yousser.clock.data.TimerMode
 import com.yousser.clock.data.TimerState
-import com.yousser.clock.alarm.Scheduler
 import com.yousser.clock.util.Fmt
-import kotlinx.coroutines.delay
 
-@Composable
-fun TimerTab(onMenu: () -> Unit) {
-    val ctx = LocalContext.current
-    var t by remember { mutableStateOf(Store.timer(ctx)) }
-    var recents by remember { mutableStateOf(Store.recentTimers(ctx)) }
-    var hours by remember { mutableIntStateOf(0) }
-    var minutes by remember { mutableIntStateOf(5) }
-    var seconds by remember { mutableIntStateOf(0) }
-    var nowWall by remember { mutableLongStateOf(System.currentTimeMillis()) }
+/** The timer tab: set a duration with the wheels or pick a recent one, then run, pause and resume it. */
+class TimerPage(private val host: MainActivity) : Screen {
+    private val handler = Handler(Looper.getMainLooper())
+    private var t = TimerState()
+    private var recents: List<Long> = emptyList()
+    private var hours = 0
+    private var minutes = 5
+    private var seconds = 0
+    private val chips = ArrayList<Pair<Long, TextView>>()
 
-    // Tick while running; reload from the store shortly after the end so a ring that cleared the state is picked up.
-    LaunchedEffect(t.mode, t.endAtWall) {
-        while (t.mode == TimerMode.RUNNING) {
-            nowWall = System.currentTimeMillis()
-            if (nowWall >= t.endAtWall) {
-                delay(1000)
-                t = Store.timer(ctx)
+    private val display: TextView = host.centred("", 72f, Ink).apply {
+        typeface = Typeface.create("sans-serif-light", Typeface.NORMAL)
+    }
+    private val subtitle: TextView = host.centred("", 16f, Muted)
+    private val content = host.vStack()
+    private val controls = host.hStack()
+
+    private val ticker = object : Runnable {
+        override fun run() {
+            if (t.mode != TimerMode.RUNNING) return
+            updateTimes()
+            if (System.currentTimeMillis() >= t.endAtWall) {
+                // The end has passed: give the ring a second to clear the saved state, then reload it.
+                handler.postDelayed(reload, 1000)
             } else {
-                delay(200)
+                handler.postDelayed(this, 200)
             }
         }
-        nowWall = System.currentTimeMillis()
     }
 
-    val selectedMs = (hours * 3600L + minutes * 60L + seconds) * 1000L
+    private val reload = Runnable {
+        t = Store.timer(host)
+        rebuild()
+    }
 
-    fun save(s: TimerState) {
-        Store.saveTimer(ctx, s)
+    override val view: View = host.vStack().apply {
+        addView(host.pageHeader("المؤقت", { host.openSettings() }), host.llp(MATCH, WRAP))
+        addView(content, host.llp(MATCH, 0, weight = 1f))
+        addView(controls, host.llp(MATCH, WRAP))
+    }
+
+    override fun onShow() {
+        t = Store.timerSnapshot(host)
+        recents = Store.recentTimers(host)
+        rebuild()
+    }
+
+    override fun onHide() {
+        handler.removeCallbacksAndMessages(null)
+    }
+
+    private fun selectedMs(): Long = (hours * 3600L + minutes * 60L + seconds) * 1000L
+
+    private fun save(s: TimerState) {
+        Store.saveTimer(host, s)
         t = s
+        rebuild()
     }
 
-    fun pick(ms: Long) {
+    /** Rebuilds the body for the current mode and restarts the ticker while running. */
+    private fun rebuild() {
+        handler.removeCallbacks(ticker)
+        handler.removeCallbacks(reload)
+        content.removeAllViews()
+        controls.removeAllViews()
+        chips.clear()
+        if (t.mode == TimerMode.IDLE) buildSetup() else buildRunning()
+        updateTimes()
+        if (t.mode == TimerMode.RUNNING) handler.post(ticker)
+    }
+
+    private fun updateTimes() {
+        when (t.mode) {
+            TimerMode.RUNNING -> {
+                val remaining = (t.endAtWall - System.currentTimeMillis()).coerceAtLeast(0L)
+                display.text = Fmt.hms((remaining + 999) / 1000)
+                subtitle.text = "يعمل المؤقت"
+            }
+            TimerMode.PAUSED -> {
+                display.text = Fmt.hms((t.remainingMs + 999) / 1000)
+                subtitle.text = "متوقف مؤقتاً"
+            }
+            TimerMode.IDLE -> Unit
+        }
+    }
+
+    private fun buildRunning() {
+        val column = host.vStack().apply {
+            gravity = Gravity.CENTER
+            addView(display, host.llp(WRAP, WRAP))
+            addView(subtitle, host.llp(WRAP, WRAP, t = 8))
+        }
+        content.addView(column, host.llp(MATCH, MATCH))
+
+        controls.gravity = Gravity.CENTER_VERTICAL
+        controls.setPaddingRelative(host.dp(24), host.dp(24), host.dp(24), host.dp(24))
+        controls.addView(roundIcon("close") {
+            Scheduler.cancelTimer(host)
+            save(TimerState())
+        })
+        controls.addView(View(host), host.llp(0, 0, weight = 1f))
+        if (t.mode == TimerMode.RUNNING) {
+            controls.addView(pill("pause") {
+                val rem = (t.endAtWall - System.currentTimeMillis()).coerceAtLeast(0L)
+                Scheduler.cancelTimer(host)
+                save(TimerState(TimerMode.PAUSED, 0L, rem))
+            })
+        } else {
+            controls.addView(pill("play") {
+                val end = System.currentTimeMillis() + t.remainingMs
+                save(TimerState(TimerMode.RUNNING, end, 0L))
+                Scheduler.scheduleTimer(host, end)
+            })
+        }
+        controls.addView(View(host), host.llp(0, 0, weight = 1f))
+        controls.addView(View(host), host.llp(64, 64))
+    }
+
+    private fun buildSetup() {
+        // Wheels run left to right: hours, minutes, seconds, with the labels underneath.
+        val wheelRow = host.hStack().apply {
+            layoutDirection = View.LAYOUT_DIRECTION_LTR
+            addView(host.wheel((0..23).map { Fmt.two(it) }, hours, 96) {
+                hours = it
+                refreshChips()
+            })
+            addView(colon(), host.llp(WRAP, WRAP, l = 6, r = 6))
+            addView(host.wheel((0..59).map { Fmt.two(it) }, minutes, 96) {
+                minutes = it
+                refreshChips()
+            })
+            addView(colon(), host.llp(WRAP, WRAP, l = 6, r = 6))
+            addView(host.wheel((0..59).map { Fmt.two(it) }, seconds, 96) {
+                seconds = it
+                refreshChips()
+            })
+        }
+        val labels = host.hStack().apply {
+            layoutDirection = View.LAYOUT_DIRECTION_LTR
+            listOf("ساعات", "دقائق", "ثوانٍ").forEach {
+                addView(host.centred(it, 14f, Muted), host.llp(0, WRAP, weight = 1f))
+            }
+        }
+        val setup = host.vStack().apply {
+            addView(wheelRow, host.llp(WRAP, WRAP, gravity = Gravity.CENTER_HORIZONTAL, t = 24))
+            addView(labels, host.llp(MATCH, WRAP, t = 20, l = 16, r = 16))
+        }
+
+        // Recent durations, three per row.
+        val recent = recents.take(6)
+        if (recent.isNotEmpty()) {
+            val grid = host.vStack()
+            val chosen = selectedMs()
+            recent.chunked(3).forEach { rowItems ->
+                val row = host.hStack()
+                rowItems.forEach { ms ->
+                    val chip = host.centred(Fmt.hms(ms / 1000), 17f, Ink)
+                    chip.onTap { pick(ms) }
+                    styleChip(chip, ms == chosen)
+                    chips.add(ms to chip)
+                    row.addView(chip, host.llp(0, 44, weight = 1f, l = 5, r = 5))
+                }
+                // Keep a short last row on the same grid.
+                repeat(3 - rowItems.size) {
+                    row.addView(View(host), host.llp(0, 0, weight = 1f, l = 5, r = 5))
+                }
+                grid.addView(row, host.llp(MATCH, WRAP, b = 10))
+            }
+            setup.addView(grid, host.llp(MATCH, WRAP, t = 16, l = 24, r = 24))
+        } else {
+            setup.addView(View(host), host.llp(MATCH, 0, weight = 1f))
+        }
+        content.addView(setup, host.llp(MATCH, MATCH))
+
+        controls.gravity = Gravity.CENTER
+        controls.setPaddingRelative(host.dp(24), host.dp(24), host.dp(24), host.dp(24))
+        controls.addView(pill("play") {
+            val ms = selectedMs()
+            if (ms > 0L) {
+                val end = System.currentTimeMillis() + ms
+                Store.addRecentTimer(host, ms)
+                recents = Store.recentTimers(host)
+                save(TimerState(TimerMode.RUNNING, end, 0L))
+                Scheduler.scheduleTimer(host, end)
+            }
+        })
+    }
+
+    /** Sets the wheels to a recent duration. */
+    private fun pick(ms: Long) {
         val total = ms / 1000
         hours = (total / 3600).toInt().coerceIn(0, 23)
         minutes = ((total % 3600) / 60).toInt()
         seconds = (total % 60).toInt()
+        rebuild()
     }
 
-    Column(Modifier.fillMaxSize()) {
-        Header("المؤقت", onMenu) {}
+    private fun refreshChips() {
+        val chosen = selectedMs()
+        chips.forEach { (ms, view) -> styleChip(view, ms == chosen) }
+    }
 
-        if (t.mode == TimerMode.RUNNING || t.mode == TimerMode.PAUSED) {
-            val remainingMs = if (t.mode == TimerMode.RUNNING) {
-                (t.endAtWall - nowWall).coerceAtLeast(0L)
-            } else t.remainingMs
-            val shown = (remainingMs + 999) / 1000
-            Column(
-                Modifier.fillMaxWidth().weight(1f),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center
-            ) {
-                Text(
-                    text = Fmt.hms(shown),
-                    fontSize = 72.sp,
-                    fontWeight = FontWeight.Light,
-                    color = Ink
-                )
-                Text(
-                    text = if (t.mode == TimerMode.PAUSED) "متوقف مؤقتاً" else "يعمل المؤقت",
-                    fontSize = 16.sp,
-                    color = Muted
-                )
-            }
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 40.dp, vertical = 24.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                RoundButton(onClick = {
-                    Scheduler.cancelTimer(ctx)
-                    save(TimerState())
-                }) { Glyph("close", Ink, Modifier.size(22.dp)) }
-                if (t.mode == TimerMode.RUNNING) {
-                    PillButton(onClick = {
-                        val rem = (t.endAtWall - System.currentTimeMillis()).coerceAtLeast(0L)
-                        Scheduler.cancelTimer(ctx)
-                        save(TimerState(TimerMode.PAUSED, 0L, rem))
-                    }) { Glyph("pause", Blue, Modifier.size(28.dp)) }
-                } else {
-                    PillButton(onClick = {
-                        val end = System.currentTimeMillis() + t.remainingMs
-                        save(TimerState(TimerMode.RUNNING, end, 0L))
-                        Scheduler.scheduleTimer(ctx, end)
-                    }) { Glyph("play", Blue, Modifier.size(28.dp)) }
-                }
-                Spacer(Modifier.size(64.dp))
-            }
-        } else {
-            // Wheels run left to right: hours, minutes, seconds.
-            Column(
-                Modifier.fillMaxWidth().padding(top = 24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Row(horizontalArrangement = Arrangement.Center) {
-                    androidx.compose.runtime.CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            WheelPicker(
-                                items = (0..23).map { Fmt.two(it) },
-                                selected = hours,
-                                onSelected = { hours = it },
-                                modifier = Modifier.width(96.dp)
-                            )
-                            Text(":", fontSize = 36.sp, color = Ink, modifier = Modifier.padding(horizontal = 6.dp))
-                            WheelPicker(
-                                items = (0..59).map { Fmt.two(it) },
-                                selected = minutes,
-                                onSelected = { minutes = it },
-                                modifier = Modifier.width(96.dp)
-                            )
-                            Text(":", fontSize = 36.sp, color = Ink, modifier = Modifier.padding(horizontal = 6.dp))
-                            WheelPicker(
-                                items = (0..59).map { Fmt.two(it) },
-                                selected = seconds,
-                                onSelected = { seconds = it },
-                                modifier = Modifier.width(96.dp)
-                            )
-                        }
-                    }
-                }
-                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 20.dp)) {
-                    Text("ساعات", modifier = Modifier.weight(1f), textAlign = TextAlign.Center, color = Muted, fontSize = 14.sp)
-                    Text("دقائق", modifier = Modifier.weight(1f), textAlign = TextAlign.Center, color = Muted, fontSize = 14.sp)
-                    Text("ثوانٍ", modifier = Modifier.weight(1f), textAlign = TextAlign.Center, color = Muted, fontSize = 14.sp)
-                }
-            }
+    private fun styleChip(view: TextView, selected: Boolean) {
+        view.background = host.roundedDp(if (selected) Blue else CardBg, 22)
+        view.setTextColor(if (selected) Color.WHITE else Ink)
+    }
 
-            // Recent durations, three per row.
-            val chips = recents.take(6)
-            if (chips.isNotEmpty()) {
-                Column(
-                    Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    chips.chunked(3).forEach { rowItems ->
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            rowItems.forEach { ms ->
-                                val selected = ms == selectedMs
-                                Box(
-                                    Modifier
-                                        .weight(1f)
-                                        .height(44.dp)
-                                        .background(
-                                            if (selected) Blue else CardBg,
-                                            RoundedCornerShape(22.dp)
-                                        )
-                                        .clickable { pick(ms) },
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        text = Fmt.hms(ms / 1000),
-                                        fontSize = 17.sp,
-                                        color = if (selected) Color.White else Ink
-                                    )
-                                }
-                            }
-                            // Keep a short last row aligned to the grid.
-                            repeat(3 - rowItems.size) { Spacer(Modifier.weight(1f)) }
-                        }
-                    }
-                }
-            } else {
-                Spacer(Modifier.weight(1f))
-            }
+    private fun colon(): TextView = host.centred(":", 36f, Ink)
 
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 40.dp, vertical = 24.dp),
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                PillButton(onClick = {
-                    if (selectedMs <= 0L) return@PillButton
-                    val end = System.currentTimeMillis() + selectedMs
-                    Store.addRecentTimer(ctx, selectedMs)
-                    recents = Store.recentTimers(ctx)
-                    save(TimerState(TimerMode.RUNNING, end, 0L))
-                    Scheduler.scheduleTimer(ctx, end)
-                }) { Glyph("play", Blue, Modifier.size(28.dp)) }
-            }
+    private fun roundIcon(kind: String, onClick: () -> Unit): View =
+        host.roundButton(onClick).apply {
+            addView(host.glyph(kind, Ink, 22), host.flp(22, 22, Gravity.CENTER))
         }
-    }
+
+    private fun pill(kind: String, onClick: () -> Unit): View =
+        host.pillButton(onClick).apply {
+            addView(host.glyph(kind, Blue, 28), host.flp(28, 28, Gravity.CENTER))
+        }
 }
