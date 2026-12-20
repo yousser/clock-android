@@ -145,12 +145,14 @@ def slider_at(from_right):
     """Taps the ring volume slider so the thumb sits at a fraction of the track, counted from the
     right edge (the layout is right-to-left). 0 is the minimum, 1 the maximum. Returns the slider bounds."""
     root = dump_nodes()
-    node = next((n for n in root.iter("node") if n.get("class") == "android.widget.SeekBar"), None)
+    node = next((n for n in root.iter("node") if n.get("class") == "android.widget.SeekBar"), None)  # reported as a SeekBar
     if node is None:
         raise SystemExit("slider not shown")
     m = re.match(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", node.get("bounds"))
     x1, y1, x2, y2 = map(int, m.groups())
-    x = round(x2 - 3 - (x2 - x1 - 6) * from_right)
+    # The track ends sit 15dp in from the slider's edges (see VolumeSlider), so the tap maps to the same fraction.
+    inset = 15 * density()
+    x = round(x2 - inset - (x2 - x1 - 2 * inset) * from_right)
     adb("shell", "input", "tap", str(x), str((y1 + y2) // 2))
     time.sleep(1.5)
     return x1, y1, x2, y2

@@ -73,10 +73,11 @@ def check(side, geometry_path, image_path):
         return f"{image_path}: fill does not reach the thumb (thumb {cx:.0f}, fill from {bmin})"
     if not rtl and bmax < edge - 8 * density:
         return f"{image_path}: fill does not reach the thumb (thumb {cx:.0f}, fill to {bmax})"
+    # The track ends sit 15dp in from the slider's edges; the fill reaches them at max.
     if fraction >= 0.5:
-        if rtl and bmax < x2 - 15 * density:
+        if rtl and bmax < x2 - 17 * density:
             return f"{image_path}: fill stops short of the right edge (to {bmax}, edge {x2})"
-        if not rtl and bmin > x1 + 15 * density:
+        if not rtl and bmin > x1 + 17 * density:
             return f"{image_path}: fill stops short of the left edge (from {bmin}, edge {x1})"
     print(f"ok   {image_path}: thumb {cx:.0f}, fill {bmin}..{bmax} of {width}px, fraction {fraction:.2f}")
     return None

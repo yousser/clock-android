@@ -14,7 +14,6 @@ import android.view.View
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
-import android.widget.SeekBar
 import android.widget.TextView
 import com.yousser.clock.alarm.AlarmMath
 import com.yousser.clock.alarm.Scheduler
@@ -361,30 +360,15 @@ private fun LinearLayout.volumeRow(initial: Int) {
         addView(label("مستوى صوت نغمة الرنين", 17f, Ink), llp(MATCH, WRAP, t = 24))
     }
     val appContext = context
-    val bar = SeekBar(context)
-    bar.apply {
-        // Pin the direction on the SeekBar itself: the framework places the thumb with this direction,
-        // and the track reads it back, so fill and thumb cannot resolve differently from an LTR ancestor.
-        // Arabic (and the other right-to-left languages) get RTL: the slider starts at the right edge.
-        layoutDirection = if (isRtlLanguage(appContext.resources.configuration)) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
-        max = 90
-        progress = (initial - 10).coerceIn(0, 90)
-        progressDrawable = SliderTrack(appContext, bar)
-        setThumb(SliderThumb(appContext))
-        // The thumb is 32dp with its shadow; an 11dp offset keeps the 22dp disc at the track ends.
-        setThumbOffset(appContext.dp(11))
-        setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-            override fun onProgressChanged(seekBar: SeekBar, progress: Int, fromUser: Boolean) {
-                if (fromUser) Store.setRingVolumePercent(appContext, progress + 10)
-            }
-
-            override fun onStartTrackingTouch(seekBar: SeekBar) {}
-            override fun onStopTrackingTouch(seekBar: SeekBar) {}
-        })
+    // One explicit direction from the chosen language: Arabic (and the other right-to-left languages)
+    // start at the right edge. The slider draws its own track, fill and thumb from this one flag.
+    val rtl = isRtlLanguage(appContext.resources.configuration)
+    val slider = VolumeSlider(appContext, rtl, (initial - 10).coerceIn(0, 90), "مستوى صوت نغمة الرنين") { progress ->
+        Store.setRingVolumePercent(appContext, progress + 10)
     }
     with(context) {
         // 48dp tall slider, 4dp above and 16dp below: room before the next row.
-        addView(bar, llp(MATCH, 48, t = 4, b = 16))
+        addView(slider, llp(MATCH, 48, t = 4, b = 16))
     }
 }
 

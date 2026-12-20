@@ -72,6 +72,11 @@ PIXEL_PY="$HOME/pixel-venv/bin/python"
   "$SHOTS/7b-settings-slider-mid-geometry.txt" "$SHOTS/7b-settings-slider-mid.png" \
   "$SHOTS/7b-settings-slider-max-geometry.txt" "$SHOTS/7b-settings-slider-max.png" \
   || { echo "Slider check failed: the fill is not on the thumb's side in Arabic"; exit 1; }
+"$PIXEL_PY" -I "$ROOT/.github/scripts/slider_check.py" right \
+  "$SHOTS/11b-dark-settings-slider-min-geometry.txt" "$SHOTS/11b-dark-settings-slider-min.png" \
+  "$SHOTS/11b-dark-settings-slider-mid-geometry.txt" "$SHOTS/11b-dark-settings-slider-mid.png" \
+  "$SHOTS/11b-dark-settings-slider-max-geometry.txt" "$SHOTS/11b-dark-settings-slider-max.png" \
+  || { echo "Slider check failed in dark mode: the fill is not on the thumb's side in Arabic"; exit 1; }
 
 # Smoke checks with plain framework tools only: the ring screen comes up with its title,
 # and the ring service starts in the foreground and stops again on request.

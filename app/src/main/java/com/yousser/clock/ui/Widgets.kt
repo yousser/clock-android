@@ -4,15 +4,8 @@ import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.ColorFilter
 import android.graphics.Paint
-import android.graphics.RectF
-import android.graphics.PixelFormat
-import android.graphics.RadialGradient
-import android.graphics.Rect
-import android.graphics.Shader
 import android.graphics.Typeface
-import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
 import android.util.TypedValue
@@ -23,7 +16,6 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.NumberPicker
-import android.widget.SeekBar
 import android.widget.TextView
 import com.yousser.clock.R
 import kotlin.math.cos
@@ -83,129 +75,6 @@ fun Context.roundedDp(color: Int, radiusDp: Int): GradientDrawable = rounded(col
 fun circle(color: Int): GradientDrawable = GradientDrawable().apply {
     shape = GradientDrawable.OVAL
     setColor(color)
-}
-
-/**
- * Slider track: a 6dp bar, grey for the unfilled part and blue for the filled part.
- * The fill starts at the track's start edge (left in LTR, right in RTL) and ends under the
- * centre of the SeekBar's thumb. The direction comes from the SeekBar's own resolved layout
- * direction, not from the device locale or from this drawable's layout direction, so the
- * fill always agrees with the thumb. The thumb centre is read from the thumb bounds at draw
- * time; before the first layout it falls back to the progress level.
- */
-class SliderTrack(ctx: Context, private val seekBar: SeekBar) : Drawable() {
-    private val radius = ctx.dpF(3f)
-    private val barHeight = ctx.dpF(6f)
-    private val offPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL; color = TrackOff }
-    private val onPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL; color = Blue }
-    private val barRect = RectF()
-    private val fillRect = RectF()
-    private var fraction = 0f
-
-    override fun onBoundsChange(bounds: Rect) {
-        val top = bounds.centerY() - barHeight / 2f
-        barRect.set(bounds.left.toFloat(), top, bounds.right.toFloat(), top + barHeight)
-        invalidateSelf()
-    }
-
-    override fun onLevelChange(level: Int): Boolean {
-        val next = (level / 10000f).coerceIn(0f, 1f)
-        if (next == fraction) return false
-        fraction = next
-        invalidateSelf()
-        return true
-    }
-
-    override fun draw(canvas: Canvas) {
-        canvas.drawRoundRect(barRect, radius, radius, offPaint)
-        val rtl = seekBar.layoutDirection == View.LAYOUT_DIRECTION_RTL
-        val thumbBounds = seekBar.thumb?.bounds
-        val thumbX = if (thumbBounds != null && !thumbBounds.isEmpty) {
-            thumbBounds.exactCenterX()
-        } else {
-            // Not laid out yet: the same position the thumb will take, from the progress level.
-            if (rtl) barRect.right - barRect.width() * fraction else barRect.left + barRect.width() * fraction
-        }
-        fillRect.set(barRect)
-        if (rtl) {
-            fillRect.left = thumbX.coerceIn(barRect.left, barRect.right)
-        } else {
-            fillRect.right = thumbX.coerceIn(barRect.left, barRect.right)
-        }
-        if (fillRect.width() <= 0f) return
-        canvas.drawRoundRect(fillRect, radius, radius, onPaint)
-    }
-
-    override fun getIntrinsicHeight(): Int = barHeight.toInt()
-
-    override fun setAlpha(alpha: Int) {
-        offPaint.alpha = alpha
-        onPaint.alpha = alpha
-    }
-
-    override fun setColorFilter(colorFilter: ColorFilter?) {
-        offPaint.colorFilter = colorFilter
-        onPaint.colorFilter = colorFilter
-    }
-
-    @Deprecated("Deprecated in Java")
-    override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
-}
-
-/**
- * Slider thumb: a white 22dp disc with a 2dp accent ring and a soft shadow under it.
- * Drawn by hand because a SeekBar thumb gets no elevation of its own. The drawable is
- * bigger than the disc by the shadow margin, so the shadow is not clipped.
- */
-class SliderThumb(ctx: Context) : Drawable() {
-    private val discRadius = ctx.dpF(11f)
-    private val ringWidth = ctx.dpF(2f)
-    private val shadowSpread = ctx.dpF(4f)
-    private val shadowDrop = ctx.dpF(1f)
-    private val side = ((discRadius + shadowSpread + shadowDrop) * 2).toInt()
-    private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL; color = Color.WHITE }
-    private val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-        strokeWidth = ringWidth
-        color = if (Theme.dark) BlueText else Blue
-    }
-    private val shadow = Paint(Paint.ANTI_ALIAS_FLAG)
-
-    override fun onBoundsChange(bounds: Rect) {
-        super.onBoundsChange(bounds)
-        val outer = discRadius + shadowSpread
-        // Dark shadow fading out from the disc edge to the outer radius.
-        shadow.shader = RadialGradient(
-            bounds.exactCenterX(), bounds.exactCenterY() + shadowDrop, outer,
-            intArrayOf(0x66000000, 0x66000000, 0x00000000),
-            floatArrayOf(0f, discRadius / outer, 1f),
-            Shader.TileMode.CLAMP,
-        )
-    }
-
-    override fun draw(canvas: Canvas) {
-        val cx = bounds.exactCenterX()
-        val cy = bounds.exactCenterY()
-        canvas.drawCircle(cx, cy + shadowDrop, discRadius + shadowSpread, shadow)
-        canvas.drawCircle(cx, cy, discRadius, fill)
-        canvas.drawCircle(cx, cy, discRadius - ringWidth / 2, ring)
-    }
-
-    override fun getIntrinsicWidth(): Int = side
-    override fun getIntrinsicHeight(): Int = side
-    override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
-
-    override fun setAlpha(alpha: Int) {
-        fill.alpha = alpha
-        ring.alpha = alpha
-        shadow.alpha = alpha
-    }
-
-    override fun setColorFilter(colorFilter: ColorFilter?) {
-        fill.colorFilter = colorFilter
-        ring.colorFilter = colorFilter
-        shadow.colorFilter = colorFilter
-    }
 }
 
 /** Linear layout parameters in dp. */
