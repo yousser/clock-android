@@ -102,7 +102,12 @@ def open_settings():
 
 
 def back():
-    tap_text(None, desc="رجوع")
+    """Use the on-screen back button when the page has one, otherwise the system back key (sheets)."""
+    try:
+        tap_text(None, desc="رجوع")
+    except SystemExit:
+        subprocess.run(["adb", "shell", "input", "keyevent", "KEYCODE_BACK"], capture_output=True)
+        time.sleep(1.5)
 
 
 def main(out_dir):

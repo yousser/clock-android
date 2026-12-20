@@ -106,7 +106,11 @@ jobs:
         run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost || true
 
       - name: Install Pillow
-        run: python3 -m pip install --quiet pillow
+        # A virtualenv, because the check scripts run with python3 -I (no user site packages).
+        run: |
+          python3 -m venv "$HOME/pixel-venv"
+          "$HOME/pixel-venv/bin/pip" install --quiet pillow
+          "$HOME/pixel-venv/bin/python" -c "import PIL; print('Pillow', PIL.__version__)"
 
       - name: Install emulator and system image
         run: |

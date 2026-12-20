@@ -30,9 +30,11 @@ sleep 4
 python3 -I "$ROOT/.github/scripts/shots.py" "$OUT/shots" || echo "screenshot step failed"
 
 # Dark mode must not leave a bright strip at the bottom (the white strip bug).
-python3 -I "$ROOT/.github/scripts/pixel_check.py" 40 60 \
+PIXEL_PY="$HOME/pixel-venv/bin/python"
+[ -x "$PIXEL_PY" ] || PIXEL_PY=python3
+"$PIXEL_PY" -I "$ROOT/.github/scripts/pixel_check.py" 40 60 \
   "$OUT/shots/9-dark-alarm.png" "$OUT/shots/11-dark-settings.png" \
-  || { echo "Bright bottom rows in dark mode"; exit 1; }
+  || { echo "Pixel check failed: bright bottom rows in dark mode, or Pillow missing"; exit 1; }
 
 # Smoke test: alarm one minute ahead, and a 5 second timer.
 adb shell am instrument -w -e class com.yousser.clock.SmokeTest "$PKG.test/androidx.test.runner.AndroidJUnitRunner" \
