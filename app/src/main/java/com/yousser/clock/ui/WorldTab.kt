@@ -153,7 +153,7 @@ private fun addCitySheet(host: MainActivity, onPick: (String) -> Unit): View {
 
     val search = EditText(host).apply {
         hint = "ابحث عن مدينة"
-        setHintTextColor(Faint)
+        setHintTextColor(Muted)
         setTextColor(Ink)
         textSize = 17f
         setSingleLine(true)

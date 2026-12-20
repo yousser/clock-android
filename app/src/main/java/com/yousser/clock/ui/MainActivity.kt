@@ -273,7 +273,8 @@ class MainActivity : Activity() {
 /** Page title on the right; the menu button and actions sit on the left, in a left-to-right group. */
 fun Context.pageHeader(title: String, onMenu: (() -> Unit)?, actions: List<View> = emptyList()): LinearLayout {
     val row = hStack()
-    row.setPaddingRelative(dp(12), dp(8), dp(20), 0)
+    // The title sits on the 16dp screen margin the lists use. The 48dp icon boxes start 8dp in, so their glyphs stay inside the margin.
+    row.setPaddingRelative(dp(8), dp(8), dp(16), 0)
     row.addView(label(title, 34f, Ink), llp(0, WRAP, weight = 1f))
     val group = hStack().apply { layoutDirection = View.LAYOUT_DIRECTION_LTR }
     if (onMenu != null) group.addView(iconButton("dots", Ink, "القائمة", onMenu).also { it.layoutParams = llp(48, 48) })

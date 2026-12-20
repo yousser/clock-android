@@ -62,7 +62,7 @@ class AlarmPage(private val host: MainActivity) : Screen {
         return FrameLayout(host).apply {
             addView(content, FrameLayout.LayoutParams(MATCH, MATCH))
             // The button sits on the start (left in RTL) edge, so its margin goes on the left.
-            addView(plus, host.flp(64, 64, Gravity.BOTTOM or Gravity.END, l = 24, b = 16))
+            addView(plus, host.flp(64, 64, Gravity.BOTTOM or Gravity.END, l = 16, b = 16))
         }
     }
 
@@ -108,8 +108,8 @@ class AlarmPage(private val host: MainActivity) : Screen {
         setPaddingRelative(host.dp(12), host.dp(8), host.dp(12), 0)
         addView(host.iconButton("close", Ink, "إلغاء التحديد") { host.setSelection(emptySet()) })
         addView(host.label("${host.selectedAlarms.size} محدد", 22f, Ink), host.llp(0, WRAP, weight = 1f, l = 8))
-        addView(host.label("تحديد الكل", 16f, Blue).apply {
-            setPadding(host.dp(12), host.dp(10), host.dp(12), host.dp(10))
+        addView(host.label("تحديد الكل", 16f, BlueText).apply {
+            setPadding(host.dp(12), host.dp(14), host.dp(12), host.dp(14))
             onTap { host.setSelection(alarms.map { it.id }.toSet()) }
         })
     }
@@ -137,11 +137,11 @@ class AlarmPage(private val host: MainActivity) : Screen {
         addView(host.vStack().apply {
             addView(host.label("${Fmt.two(a.hour)}:${Fmt.two(a.minute)}", 46f, if (a.enabled) Ink else Faint),
                 host.llp(MATCH, WRAP))
-            addView(host.label(sub, 15f, if (a.enabled) Muted else Faint), host.llp(MATCH, WRAP))
+            addView(host.label(sub, 15f, Muted), host.llp(MATCH, WRAP))
         }, host.llp(0, WRAP, weight = 1f))
         if (!selecting) {
             addView(SwitchView(host) { on -> toggle(a, on) }.apply { setState(a.enabled) },
-                host.llp(56, 32, gravity = Gravity.CENTER_VERTICAL))
+                host.llp(56, 48, gravity = Gravity.CENTER_VERTICAL))
         }
     }
 
@@ -201,7 +201,7 @@ private fun alarmSheet(host: MainActivity, editing: Alarm?): View {
     val labelField = EditText(host).apply {
         setText(editing?.label ?: "")
         hint = "ادخل الوصف"
-        setHintTextColor(Faint)
+        setHintTextColor(Muted)
         setTextColor(Ink)
         textSize = 17f
         setSingleLine(true)
@@ -285,7 +285,7 @@ private fun alarmSheet(host: MainActivity, editing: Alarm?): View {
     val vibrateRow = switchRow(host, "الاهتزاز عند رنين المنبه", vibrate) { vibrate = it }
     val deleteRow = switchRow(host, "الحذف بعدما رن المنبه", deleteAfter) { deleteAfter = it }
     val labelRow = host.hStack().apply {
-        setPaddingRelative(host.dp(16), host.dp(4), host.dp(16), host.dp(4))
+        setPaddingRelative(host.dp(16), host.dp(8), host.dp(16), host.dp(8))
         addView(host.label("تسمية", 17f, Ink))
         addView(labelField, host.llp(0, WRAP, weight = 1f, l = 12))
     }
@@ -327,13 +327,16 @@ private fun sheetRow(ctx: Context, title: String, value: TextView, onClick: () -
     addView(ctx.glyph("chevron", Muted, 14), ctx.llp(14, 14))
 }
 
-private fun switchRow(ctx: Context, title: String, checked: Boolean, onChange: (Boolean) -> Unit): View =
-    ctx.hStack().apply {
-        setPaddingRelative(ctx.dp(16), ctx.dp(14), ctx.dp(16), ctx.dp(14))
-        addView(ctx.label(title, 17f, Ink))
-        addView(View(ctx), ctx.llp(0, 0, weight = 1f))
-        addView(SwitchView(ctx, onChange).apply { setState(checked) }, ctx.llp(56, 32, gravity = Gravity.CENTER_VERTICAL))
+/** A setting with a switch. The whole row toggles it, not only the small switch. */
+private fun switchRow(ctx: Context, title: String, checked: Boolean, onChange: (Boolean) -> Unit): View {
+    val sw = SwitchView(ctx, onChange).apply { setState(checked) }
+    return ctx.hStack().apply {
+        setPaddingRelative(ctx.dp(16), ctx.dp(4), ctx.dp(16), ctx.dp(4))
+        onTap { sw.performClick() }
+        addView(ctx.label(title, 17f, Ink), ctx.llp(0, WRAP, weight = 1f))
+        addView(sw, ctx.llp(56, 48, gravity = Gravity.CENTER_VERTICAL))
     }
+}
 
 /** Repeat picker: once, every day, weekdays, or chosen days. */
 private fun showRepeatDialog(ctx: Context, current: Int, onPick: (Int) -> Unit) {
@@ -374,7 +377,7 @@ private fun showRepeatDialog(ctx: Context, current: Int, onPick: (Int) -> Unit) 
 }
 
 private fun dayRow(ctx: Context, name: String, checked: Boolean, onClick: () -> Unit): View = ctx.hStack().apply {
-    setPadding(0, ctx.dp(10), 0, ctx.dp(10))
+    setPadding(0, ctx.dp(14), 0, ctx.dp(14))
     onTap(onClick)
     addView(ctx.label(name, 16f, Ink), ctx.llp(0, WRAP, weight = 1f))
     val mark: View = if (checked) ctx.glyph("check", Blue, 18) else View(ctx)

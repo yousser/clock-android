@@ -224,14 +224,15 @@ class HelpPage(private val host: MainActivity) : Screen {
         }
         box.addView(host.label(title, 18f, Ink, bold = true), host.llp(MATCH, WRAP))
         box.addView(host.label(body, 14f, Muted), host.llp(MATCH, WRAP, t = 6))
-        box.addView(host.label(status, 14f, if (ok) Blue else Red, bold = true), host.llp(MATCH, WRAP, t = 6))
+        box.addView(host.label(status, 14f, if (ok) BlueText else Red, bold = true), host.llp(MATCH, WRAP, t = 6))
         if (button != null) {
             box.addView(
-                host.label(button, 15f, Blue, bold = true).apply {
-                    setPaddingRelative(0, host.dp(8), 0, host.dp(4))
+                host.label(button, 15f, BlueText, bold = true).apply {
+                    // A 48dp tall target; the text sits centred in it.
+                    gravity = Gravity.CENTER_VERTICAL
                     onTap(onButton)
                 },
-                host.llp(WRAP, WRAP)
+                host.llp(WRAP, host.dp(48), t = 4)
             )
         }
         cards.addView(box, host.llp(MATCH, WRAP, b = 12))
@@ -242,13 +243,14 @@ class HelpPage(private val host: MainActivity) : Screen {
 private fun settingsPage(host: MainActivity, title: String, build: LinearLayout.() -> Unit): View {
     val list = host.vStack().apply(build)
     val header = host.hStack().apply {
-        setPaddingRelative(host.dp(8), host.dp(8), host.dp(20), host.dp(8))
+        setPaddingRelative(host.dp(8), host.dp(8), host.dp(16), host.dp(8))
         addView(host.iconButton("back", Ink, "رجوع") { host.onBackPressed() }, host.llp(48, 48))
         addView(host.label(title, 30f, Ink), host.llp(0, WRAP, weight = 1f, l = 4))
     }
     val scroll = ScrollView(host).apply {
         clipToPadding = false
-        setPadding(host.dp(20), 0, host.dp(20), host.dp(8))
+        // 16dp side margin, the same as the other pages.
+        setPadding(host.dp(16), 0, host.dp(16), host.dp(8))
         addView(list, FrameLayout.LayoutParams(MATCH, WRAP))
     }
     return host.vStack().apply {
@@ -259,7 +261,7 @@ private fun settingsPage(host: MainActivity, title: String, build: LinearLayout.
 
 private fun LinearLayout.section(text: String) {
     with(context) {
-        addView(label(text, 14f, Blue), llp(MATCH, WRAP, t = 16, b = 8))
+        addView(label(text, 14f, BlueText), llp(MATCH, WRAP, t = 16, b = 8))
     }
 }
 
@@ -291,11 +293,14 @@ private fun Context.textColumn(title: String, subtitle: String?): LinearLayout =
 private fun LinearLayout.switchRow(title: String, subtitle: String?, checked: Boolean, onChange: (Boolean) -> Unit) {
     val sw = SwitchView(context) { onChange(it) }
     sw.setState(checked)
-    val text = context.textColumn(title, subtitle).apply { onTap { sw.performClick() } }
     with(context) {
-        val row = hStack().apply { setPaddingRelative(0, dp(12), 0, dp(12)) }
-        row.addView(text, llp(0, WRAP, weight = 1f, r = 12))
-        row.addView(sw, llp(56, 32, gravity = Gravity.CENTER_VERTICAL))
+        // The whole row toggles, not only the text. The 48dp switch box sets the row height, so the row is a 48dp target.
+        val row = hStack().apply {
+            setPaddingRelative(0, dp(4), 0, dp(4))
+            onTap { sw.performClick() }
+        }
+        row.addView(textColumn(title, subtitle), llp(0, WRAP, weight = 1f, r = 12))
+        row.addView(sw, llp(56, 48, gravity = Gravity.CENTER_VERTICAL))
         addView(row, llp(MATCH, WRAP))
     }
 }
@@ -312,10 +317,15 @@ private fun <T> LinearLayout.dropdownRow(
     var current = selected
     with(context) {
         val value = label(text(selected), 15f, Muted)
-        val row = hStack().apply { setPaddingRelative(0, dp(12), 0, dp(12)) }
+        val row = hStack().apply {
+            gravity = Gravity.CENTER_VERTICAL
+            setPaddingRelative(0, dp(4), 0, dp(4))
+        }
         row.addView(textColumn(title, subtitle), llp(0, WRAP, weight = 1f, r = 12))
+        // The choice box is 48dp tall so the whole value is an easy target.
         val choice = hStack().apply {
-            setPaddingRelative(dp(4), dp(6), dp(4), dp(6))
+            gravity = Gravity.CENTER_VERTICAL
+            setPaddingRelative(dp(4), 0, dp(4), 0)
             onTap {
                 val labels: Array<CharSequence> = options.map { text(it) as CharSequence }.toTypedArray()
                 AlertDialog.Builder(this@with)
@@ -332,7 +342,7 @@ private fun <T> LinearLayout.dropdownRow(
             addView(glyph("selector", Muted, 18), llp(18, 18, r = 4))
             addView(value)
         }
-        row.addView(choice, llp(WRAP, WRAP))
+        row.addView(choice, llp(WRAP, 48))
         addView(row, llp(MATCH, WRAP))
     }
 }

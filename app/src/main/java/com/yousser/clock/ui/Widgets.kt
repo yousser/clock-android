@@ -29,14 +29,21 @@ object Theme {
 const val MATCH = ViewGroup.LayoutParams.MATCH_PARENT
 const val WRAP = ViewGroup.LayoutParams.WRAP_CONTENT
 
-val Blue: Int get() = 0xFF2F7DF6.toInt()
-val Red: Int get() = 0xFFD9534F.toInt()
+/** Blue for filled shapes (switch track, selected chip, buttons). White text on it is 4.8:1. */
+val Blue: Int get() = 0xFF1F6FE0.toInt()
+/** Blue for text and icons on the page. At least 4.5:1 on the page and card colours in both themes. */
+val BlueText: Int get() = if (Theme.dark) 0xFF4A90FF.toInt() else 0xFF1F6FE0.toInt()
+/** Red for text and icons. At least 4.5:1 on the page and card colours in both themes. */
+val Red: Int get() = if (Theme.dark) 0xFFFF6961.toInt() else 0xFFB3261E.toInt()
 val Page: Int get() = if (Theme.dark) 0xFF000000.toInt() else 0xFFF7F7F7.toInt()
 val Ink: Int get() = if (Theme.dark) 0xFFFFFFFF.toInt() else 0xFF000000.toInt()
-val Muted: Int get() = 0xFF8E8E93.toInt()
-val Faint: Int get() = if (Theme.dark) 0xFF5A5A5E.toInt() else 0xFFC4C4C4.toInt()
+/** Secondary text. At least 4.5:1 on the page and card colours in both themes. */
+val Muted: Int get() = if (Theme.dark) 0xFF9A9AA0.toInt() else 0xFF6E6E73.toInt()
+/** Disabled items and outlines of unselected circles. Meets the 3:1 rule for graphics. Not used for reading text. */
+val Faint: Int get() = if (Theme.dark) 0xFF6E6E73.toInt() else 0xFF8A8A8F.toInt()
 val CardBg: Int get() = if (Theme.dark) 0xFF1C1C1E.toInt() else 0xFFFFFFFF.toInt()
-val TrackOff: Int get() = if (Theme.dark) 0xFF3A3A3C.toInt() else 0xFFE2E2E2.toInt()
+/** Off switch track and slider background. Meets the 3:1 rule against the page. */
+val TrackOff: Int get() = if (Theme.dark) 0xFF6E6E73.toInt() else 0xFF8A8A8F.toInt()
 val Divider: Int get() = if (Theme.dark) 0xFF2C2C2E.toInt() else 0xFFE5E5E5.toInt()
 
 fun Context.dp(v: Int): Int = (v * resources.displayMetrics.density + 0.5f).toInt()
@@ -148,7 +155,10 @@ fun Context.thinDivider(): View = View(this).apply {
     layoutParams = llp(MATCH, 1)
 }
 
-/** Blue-or-grey pill switch. Checked: blue track, thumb on the left. */
+/**
+ * Blue-or-grey pill switch. Checked: blue track, thumb on the left.
+ * The view is 56x48 dp so the touch target is at least 48dp tall; the 32dp track is drawn in the middle.
+ */
 class SwitchView(context: Context, private val onChange: (Boolean) -> Unit) : View(context) {
     var checked = false
         private set
@@ -170,16 +180,18 @@ class SwitchView(context: Context, private val onChange: (Boolean) -> Unit) : Vi
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        setMeasuredDimension(context.dp(56), context.dp(32))
+        setMeasuredDimension(context.dp(56), context.dp(48))
     }
 
     override fun onDraw(canvas: Canvas) {
-        val h = height.toFloat()
         val w = width.toFloat()
+        val h = context.dpF(32f)
+        val top = (height - h) / 2f
+        val mid = height / 2f
         track.color = if (checked) Blue else TrackOff
-        canvas.drawRoundRect(0f, 0f, w, h, h / 2, h / 2, track)
+        canvas.drawRoundRect(0f, top, w, top + h, h / 2, h / 2, track)
         val cx = if (checked) h / 2 else w - h / 2
-        canvas.drawCircle(cx, h / 2, h / 2 - context.dpF(3f), thumb)
+        canvas.drawCircle(cx, mid, h / 2 - context.dpF(3f), thumb)
     }
 }
 

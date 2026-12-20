@@ -133,18 +133,19 @@ class TimerPage(private val host: MainActivity) : Screen {
 
     private fun buildSetup() {
         // Wheels run left to right: hours, minutes, seconds, with the labels underneath.
+        // Each wheel is 96dp and each colon cell is 28dp wide, so the labels below line up under the wheels.
         val wheelRow = host.hStack().apply {
             layoutDirection = View.LAYOUT_DIRECTION_LTR
             addView(host.wheel((0..23).map { Fmt.two(it) }, hours, 96) {
                 hours = it
                 refreshChips()
             })
-            addView(colon(), host.llp(WRAP, WRAP, l = 6, r = 6))
+            addView(colon(), host.llp(16, WRAP, l = 6, r = 6))
             addView(host.wheel((0..59).map { Fmt.two(it) }, minutes, 96) {
                 minutes = it
                 refreshChips()
             })
-            addView(colon(), host.llp(WRAP, WRAP, l = 6, r = 6))
+            addView(colon(), host.llp(16, WRAP, l = 6, r = 6))
             addView(host.wheel((0..59).map { Fmt.two(it) }, seconds, 96) {
                 seconds = it
                 refreshChips()
@@ -152,16 +153,17 @@ class TimerPage(private val host: MainActivity) : Screen {
         }
         val labels = host.hStack().apply {
             layoutDirection = View.LAYOUT_DIRECTION_LTR
-            listOf("ساعات", "دقائق", "ثوانٍ").forEach {
-                addView(host.centred(it, 14f, Muted), host.llp(0, WRAP, weight = 1f))
+            listOf("ساعات", "دقائق", "ثوانٍ").forEachIndexed { i, name ->
+                if (i > 0) addView(View(host), host.llp(28, 0))
+                addView(host.centred(name, 14f, Muted), host.llp(96, WRAP))
             }
         }
         val setup = host.vStack().apply {
             addView(wheelRow, host.llp(WRAP, WRAP, gravity = Gravity.CENTER_HORIZONTAL, t = 24))
-            addView(labels, host.llp(MATCH, WRAP, t = 20, l = 16, r = 16))
+            addView(labels, host.llp(WRAP, WRAP, gravity = Gravity.CENTER_HORIZONTAL, t = 8))
         }
 
-        // Recent durations, three per row.
+        // Recent durations, three per row, on the 16dp screen margin.
         val recent = recents.take(6)
         if (recent.isNotEmpty()) {
             val grid = host.vStack()
@@ -170,18 +172,19 @@ class TimerPage(private val host: MainActivity) : Screen {
                 val row = host.hStack()
                 rowItems.forEach { ms ->
                     val chip = host.centred(Fmt.hms(ms / 1000), 17f, Ink)
-                    chip.onTapRounded(22) { pick(ms) }
+                    chip.onTapRounded(24) { pick(ms) }
                     styleChip(chip, ms == chosen)
                     chips.add(ms to chip)
-                    row.addView(chip, host.llp(0, 44, weight = 1f, l = 5, r = 5))
+                    row.addView(chip, host.llp(0, 48, weight = 1f, l = 4, r = 4))
                 }
                 // Keep a short last row on the same grid.
                 repeat(3 - rowItems.size) {
-                    row.addView(View(host), host.llp(0, 0, weight = 1f, l = 5, r = 5))
+                    row.addView(View(host), host.llp(0, 0, weight = 1f, l = 4, r = 4))
                 }
-                grid.addView(row, host.llp(MATCH, WRAP, b = 10))
+                grid.addView(row, host.llp(MATCH, WRAP, b = 8))
             }
-            setup.addView(grid, host.llp(MATCH, WRAP, t = 16, l = 24, r = 24))
+            // Chips sit 4dp in from the grid, so the grid takes 12dp and the outer chip edges land on the 16dp margin.
+            setup.addView(grid, host.llp(MATCH, WRAP, t = 24, l = 12, r = 12))
         } else {
             setup.addView(View(host), host.llp(MATCH, 0, weight = 1f))
         }
@@ -216,7 +219,7 @@ class TimerPage(private val host: MainActivity) : Screen {
     }
 
     private fun styleChip(view: TextView, selected: Boolean) {
-        view.background = host.roundedDp(if (selected) Blue else CardBg, 22)
+        view.background = host.roundedDp(if (selected) Blue else CardBg, 24)
         view.setTextColor(if (selected) Color.WHITE else Ink)
     }
 

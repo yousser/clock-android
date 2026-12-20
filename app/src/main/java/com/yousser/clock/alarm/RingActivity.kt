@@ -26,7 +26,8 @@ private const val MATCH = ViewGroup.LayoutParams.MATCH_PARENT
 private const val WRAP = ViewGroup.LayoutParams.WRAP_CONTENT
 private val RING_BG = 0xFF1E1F24.toInt()
 private val RING_BUTTON_MUTED = 0xFF3A3D46.toInt()
-private val RING_BUTTON_BLUE = 0xFF2F7DF6.toInt()
+// Same blue as the app's fills, so white text on it passes 4.5:1.
+private val RING_BUTTON_BLUE = 0xFF1F6FE0.toInt()
 private val RING_LABEL = 0xFFBDBDBD.toInt()
 
 /** Full-screen ring screen shown over the lock screen. */

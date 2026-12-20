@@ -37,7 +37,7 @@ class StopwatchPage(private val host: MainActivity) : Screen {
         val header = host.pageHeader("ساعة الإيقاف", { host.openSettings() })
         val laps = ScrollView(host).apply {
             clipToPadding = false
-            setPadding(host.dp(20), 0, host.dp(20), host.dp(16))
+            setPadding(host.dp(16), 0, host.dp(16), host.dp(16))
             addView(lapList, FrameLayout.LayoutParams(MATCH, WRAP))
         }
         controls.apply {
